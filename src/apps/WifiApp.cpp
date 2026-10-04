@@ -68,4 +68,4 @@ void draw(Adafruit_GFX &g) {
   page::hint(g, "A:join LEFT:scan B:back");
 }
 }
-const App apps::wifi = {"Wi-Fi setup", enter, nullptr, input, nullptr, update, draw};
+const App apps::wifi = {"Wi-Fi", enter, nullptr, input, nullptr, update, draw};

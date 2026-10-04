@@ -4,7 +4,9 @@
 #include "../hal/Screen.h"
 #include "../hal/Buttons.h"
 #include "../hal/Battery.h"
+#include "../hal/Clock.h"
 #include "Keyboard.h"
+#include "BackButton.h"
 #include <BoardConfig.h>
 #include <cstring>
 #include "../apps/App.h"
@@ -23,15 +25,15 @@ uint8_t previousContent[rowBytes * (board::height - board::statusHeight)];
 uint16_t previousStatus[board::width * board::statusHeight];
 bool firstContent = true, firstStatus = true;
 bool previousHome = true;
-const App *registry[] = {&apps::wifi, &apps::sensors, &apps::sound, &apps::buttons, &apps::system, &apps::mqtt};
+const App *registry[] = {&apps::wifi, &apps::light, &apps::thermometer,
+                         &apps::sound, &apps::buttons, &apps::system, &apps::mqtt};
 constexpr size_t appCount = sizeof(registry) / sizeof(registry[0]);
 oledmenu::Item items[appCount];
 oledmenu::Menu menu;
 const App *active = nullptr;
 uint32_t lastFrame = 0, lastStatus = 0;
 int battery = -1;
-bool backPending = false, backThresholdReached = false, backConsumed = false;
-uint32_t backPressedAt = 0;
+ui::BackButton backButton;
 
 // Convert the mono canvas one row at a time, then stream a changed band
 // using one address window. drawBitmap() would set a window per pixel.
@@ -73,6 +75,7 @@ void open(oledmenu::Menu &m) {
   if (active->enter) active->enter();
 }
 void home() {
+  if (keyboard::active()) keyboard::input(hal::Key::B);
   if (active && active->leave) active->leave();
   active = nullptr;
 }
@@ -82,20 +85,32 @@ void drawStatus() {
   status.setTextColor(foreground);
   status.fillRoundRect(5, 5, 3, 6, 1, accent);
   status.setCursor(13, 5);
-  status.print(active ? active->title : "XiaoMiao");
+  String title = active ? active->title : "XiaoMiao";
+  if (title.length() > 8) title = title.substring(0, 5) + "...";
+  status.print(title);
+  char time[6];
+  status.setTextColor(hal::clock::format(time) ? foreground : muted);
+  status.setCursor(65, 5);
+  status.print(time);
   const bool connected = hal::wifi::connected();
   const int bars = connected ? (hal::wifi::rssi() > -55 ? 3 : hal::wifi::rssi() > -75 ? 2 : 1) : 0;
+  const String level = battery < 0 ? String() : String(battery);
+  const int batteryX = 141 - (level.length() ? level.length() * 6 + 3 : 0);
   for (int i = 0; i < 3; ++i)
-    status.fillRect(102 + i * 4, 10 - i * 2, 3, 2 + i * 2,
+    status.fillRect(batteryX - 15 + i * 4, 10 - i * 2, 3, 2 + i * 2,
                     i < bars ? accent : inactive);
-  const String level = battery < 0 ? "--" : String(battery);
   status.setTextColor(battery < 0 ? muted : foreground);
-  status.setCursor(138 - level.length() * 6, 5);
-  status.print(level);
-  status.drawRoundRect(141, 4, 12, 8, 2, muted);
-  status.fillRect(153, 6, 2, 4, muted);
-  if (battery >= 0)
-    status.fillRect(143, 6, battery * 8 / 100, 4, battery <= 20 ? 0xFBA8 : accent);
+  if (level.length()) {
+    status.setCursor(155 - level.length() * 6, 5);
+    status.print(level);
+  }
+  status.drawRoundRect(batteryX, 4, 12, 8, 2, muted);
+  status.fillRect(batteryX + 12, 6, 2, 4, muted);
+  if (battery < 0) {
+    status.setCursor(batteryX + 3, 4);
+    status.print('?');
+  } else
+    status.fillRect(batteryX + 2, 6, battery * 8 / 100, 4, battery <= 20 ? 0xFBA8 : accent);
   if (firstStatus || memcmp(previousStatus, status.getBuffer(), sizeof(previousStatus)) != 0) {
     hal::screen::display().drawRGBBitmap(0, 0, status.getBuffer(), board::width, board::statusHeight);
     memcpy(previousStatus, status.getBuffer(), sizeof(previousStatus));
@@ -119,36 +134,29 @@ void begin() {
 void loop() {
   const uint32_t now = millis();
   const auto key = hal::buttons::poll(now);
-  if (keyboard::active()) {
+  const bool backPressed = hal::buttons::pressed(hal::Key::B);
+  const auto back = backButton.update(backPressed, now);
+  // Handle Back before overlays or app callbacks. Every app can return home,
+  // including apps with no input handler; a long press fires before release.
+  if (active && back == ui::BackButton::Event::LongPress) {
+    if (keyboard::active() || !active->longBack || !active->longBack()) home();
+  } else if (active && back == ui::BackButton::Event::ShortPress) {
+    if (keyboard::active()) keyboard::input(hal::Key::B);
+    else if (!active->input || !active->input(hal::Key::B)) home();
+  } else if (backPressed || key == hal::Key::B) {
+    // Wait for short/long classification and consume the entire B gesture.
+  } else if (keyboard::active()) {
     if (key != hal::Key::None) keyboard::input(key);
+  } else if (active) {
+    if (key != hal::Key::None && active->input) active->input(key);
   } else {
-    if (active && key == hal::Key::B && !backPending) {
-      backPending = true;
-      backThresholdReached = false;
-      backConsumed = false;
-      backPressedAt = now;
-    }
-    if (backPending) {
-      if (hal::buttons::pressed(hal::Key::B)) {
-        if (!backThresholdReached && now - backPressedAt >= 800) {
-          backThresholdReached = true;
-          backConsumed = active && active->longBack && active->longBack();
-        }
-      } else {
-        if (!backConsumed && active && active->input && !active->input(hal::Key::B)) home();
-        backPending = false;
-      }
-    } else if (active) {
-      if (key != hal::Key::None && key != hal::Key::B && active->input) active->input(key);
-    } else {
-      if (key == hal::Key::Up) menu.previous();
-      if (key == hal::Key::Down) menu.next();
-      if (key == hal::Key::A || key == hal::Key::Right) menu.activate();
-    }
+    if (key == hal::Key::Up) menu.previous();
+    if (key == hal::Key::Down) menu.next();
+    if (key == hal::Key::A || key == hal::Key::Right) menu.activate();
   }
   if (active && active->update) active->update(now);
   if (!content.getBuffer() || !status.getBuffer() || !menuCanvas.getBuffer()) return;
-  if (key == hal::Key::None && now - lastFrame < 33) return;
+  if (key == hal::Key::None && back == ui::BackButton::Event::None && now - lastFrame < 33) return;
   lastFrame = now;
   if (now - lastStatus >= 1000) { lastStatus = now; battery = hal::battery::percent(); }
   content.fillScreen(0);

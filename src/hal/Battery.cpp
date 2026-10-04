@@ -2,7 +2,11 @@
 #include <BoardConfig.h>
 namespace hal { namespace battery {
 void begin() {
-  if (board::batteryPin >= 0) analogSetPinAttenuation(board::batteryPin, ADC_11db);
+  if (board::batteryPin < 0) {
+    Serial.println("Battery unavailable: no verified battery ADC configured");
+    return;
+  }
+  analogSetPinAttenuation(board::batteryPin, ADC_11db);
 }
 int percent() {
   if (board::batteryPin < 0) return -1;

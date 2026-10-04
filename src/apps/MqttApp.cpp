@@ -81,7 +81,7 @@ void synchronize() {
   const bool connected = state.running && state.state == mqtt::State::Connected;
   if (connected != sessionView) {
     sessionView = connected;
-    selected = connected ? 1 : 0; // Focus Topic after connecting.
+    selected = 0; // Focus Topic after connecting.
     feedback = "";
   }
 }
@@ -89,15 +89,14 @@ void enter() { load(); synchronize(); feedback = ""; }
 void update(uint32_t) { synchronize(); }
 bool longBack() {
   if (!mqtt::snapshot().running) return false;
-  mqtt::disconnect();
-  notify("Disconnecting...");
+  notify(mqtt::disconnect() ? "Disconnecting..." : "Queue full");
   return true;
 }
 bool input(hal::Key key) {
   synchronize();
   if (key == hal::Key::B) return false;
   const auto state = mqtt::snapshot();
-  const int count = sessionView ? 4 : 5;
+  const int count = sessionView ? 3 : 5;
   if (!sessionView && state.running) selected = 4;
   else {
     if (key == hal::Key::Up) selected = (selected + count - 1) % count;
@@ -122,10 +121,9 @@ bool input(hal::Key key) {
     }
   } else {
     switch (selected) {
-      case 0: notify(mqtt::disconnect() ? "Disconnected" : "Queue full"); break;
-      case 1: edit(Edit::Topic, "Topic", topic, 96); break;
-      case 2: edit(Edit::Message, "Message", message, 128); break;
-      case 3:
+      case 0: edit(Edit::Topic, "Topic", topic, 96); break;
+      case 1: edit(Edit::Message, "Message", message, 128); break;
+      case 2:
         if (!topic[0]) notify("Enter a topic first");
         else notify(mqtt::publish(topic, message) ? "Message queued" : "Unable to send");
         break;
@@ -159,10 +157,10 @@ void draw(Adafruit_GFX &g) {
     button(g, 4, 6, 92, 148, state.running ? "Cancel" : "Connect");
   } else {
     g.setCursor(6, 3); g.print(shorten(serverAddress, 24));
-    field(g, 1, 27, "Topic", topic);
-    field(g, 2, 56, "Message", message);
+    field(g, 0, 27, "Topic", topic);
+    field(g, 1, 56, "Message", message);
     g.setCursor(6, 82); g.print(shorten(showFeedback ? feedback : String(state.note), 24));
-    button(g, 3, 6, 92, 148, "Send");
+    button(g, 2, 6, 92, 148, "Send");
   }
 }
 }

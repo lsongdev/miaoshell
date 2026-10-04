@@ -26,7 +26,7 @@ jobs:
       - name: Build PlatformIO Project
         run: pio run
 
-      - name: Check keyboard and MQTT logic
+      - name: Check app input and sensor logic
         run: |
           c++ -std=c++11 -Wall -Wextra -Werror -fsanitize=address,undefined test/test_logic.cpp -o /tmp/xiaomiao-logic-tests
           /tmp/xiaomiao-logic-tests

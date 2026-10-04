@@ -7,10 +7,10 @@ struct App {
   void (*enter)();
   void (*leave)();
   bool (*input)(hal::Key); // true consumes the key, including nested Back.
-  bool (*longBack)();
+  bool (*longBack)(); // true consumes long Back; otherwise Shell returns home.
   void (*update)(uint32_t);
   void (*draw)(Adafruit_GFX &);
 };
 namespace apps {
-extern const App wifi, sensors, sound, buttons, system, mqtt;
+extern const App wifi, light, thermometer, compass, gyroscope, sound, buttons, system, mqtt;
 }

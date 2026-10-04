@@ -2,6 +2,8 @@
 #include <string.h>
 #include <stdio.h>
 #include "../src/ui/KeyboardState.h"
+#include "../src/ui/BackButton.h"
+#include "../src/hal/SensorMath.h"
 #include "../src/services/MqttTypes.h"
 #include "../src/hal/WifiSettings.h"
 using hal::Key;
@@ -86,4 +88,43 @@ void wifiTests() {
   settings.password[63] = 0;
   assert(settings.valid()); // largest supported SSID and password
 }
-int main() { keyboardTests(); mqttTests(); wifiTests(); puts("Keyboard, MQTT and Wi-Fi settings checks passed"); }
+void backButtonTests() {
+  ui::BackButton back;
+  using Event = ui::BackButton::Event;
+  assert(back.update(false, 0) == Event::None);
+  assert(back.update(true, 100) == Event::None);
+  assert(back.update(true, 899) == Event::None);
+  assert(back.update(false, 900) == Event::ShortPress);
+  assert(back.update(false, 901) == Event::None);
+  assert(back.update(true, 1000) == Event::None);
+  assert(back.update(true, 1800) == Event::LongPress);
+  assert(back.update(true, 2600) == Event::None); // Holding must not repeat.
+  assert(back.update(false, 2601) == Event::None); // No short Back after long Back.
+  assert(back.update(true, 2700) == Event::None);
+  assert(back.update(false, 2720) == Event::ShortPress); // Next gesture is independent.
+  assert(back.update(true, UINT32_MAX - 399) == Event::None);
+  assert(back.update(true, 400) == Event::LongPress); // millis() rollover.
+  assert(back.update(false, 401) == Event::None);
+}
+void sensorMathTests() {
+  using namespace hal::sensorMath;
+  const uint8_t negative[] = {0x80, 0x00}, positive[] = {0x7F, 0xFF};
+  assert(signedWord(negative) == -32768 && signedWord(positive) == 32767);
+  assert(fabsf(thermistorC(1.65f, 3.3f, 10000, 10000, 3950, true) - 25) < 0.01f);
+  assert(thermistorC(1.0f, 3.3f, 10000, 10000, 3950, true) > 25);
+  assert(thermistorC(2.0f, 3.3f, 10000, 10000, 3950, true) < 25);
+  assert(thermistorC(1.0f, 3.3f, 10000, 10000, 3950, false) < 25);
+  assert(isnan(thermistorC(0, 3.3f, 10000, 10000, 3950, true)));
+  assert(isnan(thermistorC(3.3f, 3.3f, 10000, 10000, 3950, true)));
+  assert(isnan(thermistorC(1.65f, 3.3f, 0, 10000, 3950, true)));
+  assert(heading(1, 0) == 0);
+  assert(fabsf(heading(0, 1) - 90) < 0.01f);
+  assert(fabsf(heading(-1, 0) - 180) < 0.01f);
+  assert(fabsf(heading(0, -1) - 270) < 0.01f);
+  assert(isnan(heading(0, 0)) && isnan(heading(NAN, 1)));
+  assert(heading(1, -1e-9f) >= 0 && heading(1, -1e-9f) < 360);
+}
+int main() {
+  keyboardTests(); mqttTests(); wifiTests(); backButtonTests(); sensorMathTests();
+  puts("Keyboard, MQTT, Wi-Fi, Back button and sensor math checks passed");
+}
