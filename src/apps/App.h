@@ -12,5 +12,5 @@ struct App {
   void (*draw)(Adafruit_GFX &);
 };
 namespace apps {
-extern const App wifi, light, thermometer, compass, gyroscope, sound, buttons, system, mqtt;
+extern const App wifi, light, thermometer, compass, gyroscope, sound, buttons, mqtt, system, about;
 }

@@ -26,7 +26,7 @@ uint16_t previousStatus[board::width * board::statusHeight];
 bool firstContent = true, firstStatus = true;
 bool previousHome = true;
 const App *registry[] = {&apps::wifi, &apps::light, &apps::thermometer,
-                         &apps::sound, &apps::buttons, &apps::system, &apps::mqtt};
+                         &apps::sound, &apps::buttons, &apps::mqtt, &apps::system, &apps::about};
 constexpr size_t appCount = sizeof(registry) / sizeof(registry[0]);
 oledmenu::Item items[appCount];
 oledmenu::Menu menu;
