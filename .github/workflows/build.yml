@@ -26,6 +26,11 @@ jobs:
       - name: Build PlatformIO Project
         run: pio run
 
+      - name: Check keyboard and MQTT logic
+        run: |
+          c++ -std=c++11 -Wall -Wextra -Werror -fsanitize=address,undefined test/test_logic.cpp -o /tmp/xiaomiao-logic-tests
+          /tmp/xiaomiao-logic-tests
+
       - name: Locate and rename firmware binary
         id: firmware
         run: |
