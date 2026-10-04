@@ -37,6 +37,7 @@ void load() {
     prefs.putUChar("formVersion", 3);
   }
   savedTopic.toCharArray(topic, sizeof(topic));
+  savedString(prefs, "message", "hi").toCharArray(message, sizeof(message));
   prefs.end();
 }
 void save() {
@@ -44,7 +45,7 @@ void save() {
   if (!prefs.begin("mqtt", false)) return;
   prefs.putString("host", config.host); prefs.putUShort("port", config.port);
   prefs.putString("user", config.username); prefs.putString("password", config.password);
-  prefs.putString("pub", topic);
+  prefs.putString("pub", topic); prefs.putString("message", message);
   prefs.end();
 }
 void notify(const String &text) { feedback = text; feedbackExpires = millis() + 2500; }
@@ -70,7 +71,7 @@ void entered(bool accepted, const char *value) {
       strlcpy(topic, value, sizeof(topic)); break;
     case Edit::Message: strlcpy(message, value, sizeof(message)); break;
   }
-  if (editing != Edit::Message) save();
+  save();
 }
 void edit(Edit field, const char *title, const char *value, size_t limit) {
   editing = field;

@@ -25,7 +25,7 @@
 
 选择 Wi-Fi 应用后，从扫描列表中选择网络。带锁的网络会提示输入密码；保存后设备重启时自动连接。设备也支持从本机配置文件读取初始网络，文件模板位于 include/WifiConfig.example.h。复制为 include/WifiConfig.h 并填写 SSID 和密码；该本机配置文件已被 Git 忽略，请勿提交真实凭据。
 
-使用 MQTT 前先连接 Wi-Fi。未连接时可编辑 Broker、Port、User、Pass，底部按钮发起连接。默认 Broker 为 broker.emqx.io，端口为 1883，用户名和密码可留空。连接成功后页面显示服务器地址、Topic、Message 和 Send。Topic 默认 test，Message 默认 hi。服务器和 Topic 保存到设备；Message 在每次启动时恢复为 hi。
+使用 MQTT 前先连接 Wi-Fi。未连接时可编辑 Broker、Port、User、Pass，底部按钮发起连接。默认 Broker 为 broker.emqx.io，端口为 1883，用户名和密码可留空。连接成功后页面显示服务器地址、Topic、Message 和 Send。Topic 默认 test，Message 默认 hi。服务器、Topic 和 Message 都保存到设备，重启后恢复上次配置。
 
 MQTT 使用 3.1.1 over TCP，当前页面没有 TLS。发布使用 QoS 1，Topic 不支持通配符。屏幕键盘显示输入字符，包括 Wi-Fi 密码和 MQTT 密码。
 

@@ -85,12 +85,12 @@ void drawStatus() {
   status.setTextColor(foreground);
   status.fillRoundRect(5, 5, 3, 6, 1, accent);
   status.setCursor(13, 5);
-  String title = active ? active->title : "XiaoMiao";
-  if (title.length() > 8) title = title.substring(0, 5) + "...";
+  String title = active ? active->title : "MiaoShell";
+  if (title.length() > 9) title = title.substring(0, 6) + "...";
   status.print(title);
   char time[6];
   status.setTextColor(hal::clock::format(time) ? foreground : muted);
-  status.setCursor(65, 5);
+  status.setCursor(70, 5);
   status.print(time);
   const bool connected = hal::wifi::connected();
   const int bars = connected ? (hal::wifi::rssi() > -55 ? 3 : hal::wifi::rssi() > -75 ? 2 : 1) : 0;
