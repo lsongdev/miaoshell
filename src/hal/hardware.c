@@ -1,0 +1,88 @@
+#include "hardware.h"
+#include "sensor_math.h"
+#include <math.h>
+#include <time.h>
+#include <stdlib.h>
+#include <string.h>
+#include "BoardConfig.h"
+#include "driver/gpio.h"
+#include "driver/ledc.h"
+#include "driver/adc.h"
+#include "esp_adc_cal.h"
+#include "esp_timer.h"
+#include "esp_sntp.h"
+#define DEBOUNCE_MS 12
+static const int pins[KEY_NONE]={
+    [KEY_UP]=BUTTON_UP_PIN,[KEY_DOWN]=BUTTON_DOWN_PIN,[KEY_LEFT]=BUTTON_LEFT_PIN,
+    [KEY_RIGHT]=BUTTON_RIGHT_PIN,[KEY_A]=BUTTON_A_PIN,[KEY_B]=BUTTON_B_PIN};
+static struct { bool raw, stable; uint32_t changed; } buttons[KEY_NONE];
+static esp_adc_cal_characteristics_t calibration;
+uint32_t hardware_millis(void) { return (uint32_t)(esp_timer_get_time()/1000); }
+esp_err_t hardware_init(void) {
+    for (int i=0;i<KEY_NONE;i++) {
+        gpio_config_t cfg={.pin_bit_mask=1ULL<<pins[i],.mode=GPIO_MODE_INPUT,
+            .pull_up_en=pins[i]<34 ? GPIO_PULLUP_ENABLE : GPIO_PULLUP_DISABLE};
+        ESP_ERROR_CHECK(gpio_config(&cfg));
+        buttons[i].raw=buttons[i].stable=gpio_get_level(pins[i])==0;
+    }
+    ledc_timer_config_t timer={.speed_mode=LEDC_LOW_SPEED_MODE,.duty_resolution=LEDC_TIMER_8_BIT,
+        .timer_num=LEDC_TIMER_0,.freq_hz=2000,.clk_cfg=LEDC_AUTO_CLK};
+    ESP_ERROR_CHECK(ledc_timer_config(&timer));
+    ledc_channel_config_t channel={.gpio_num=BUZZER_PIN,.speed_mode=LEDC_LOW_SPEED_MODE,
+        .channel=LEDC_CHANNEL_0,.timer_sel=LEDC_TIMER_0,.duty=0};
+    ESP_ERROR_CHECK(ledc_channel_config(&channel));
+    ESP_ERROR_CHECK(adc1_config_width(ADC_WIDTH_BIT_12));
+    ESP_ERROR_CHECK(adc1_config_channel_atten(LIGHT_CHANNEL,ADC_ATTEN_DB_12));
+    ESP_ERROR_CHECK(adc1_config_channel_atten(THERMISTOR_CHANNEL,ADC_ATTEN_DB_12));
+    esp_adc_cal_characterize(ADC_UNIT_1,ADC_ATTEN_DB_12,ADC_WIDTH_BIT_12,1100,&calibration);
+    setenv("TZ","CST-8",1); tzset(); return ESP_OK;
+}
+shell_key_t buttons_poll(uint32_t now) {
+    shell_key_t key=KEY_NONE;
+    for (int i=0;i<KEY_NONE;i++) {
+        bool raw=gpio_get_level(pins[i])==0;
+        if (raw!=buttons[i].raw) { buttons[i].raw=raw; buttons[i].changed=now; }
+        if (raw!=buttons[i].stable && now-buttons[i].changed>=DEBOUNCE_MS) {
+            buttons[i].stable=raw; if (raw && key==KEY_NONE) key=(shell_key_t)i;
+        }
+    }
+    return key;
+}
+bool button_pressed(shell_key_t key) { return (unsigned)key<KEY_NONE && buttons[key].stable; }
+int button_pin(shell_key_t key) { return (unsigned)key<KEY_NONE ? pins[key] : -1; }
+void buzzer_play(int frequency) {
+    ledc_set_freq(LEDC_LOW_SPEED_MODE,LEDC_TIMER_0,frequency);
+    ledc_set_duty(LEDC_LOW_SPEED_MODE,LEDC_CHANNEL_0,128);
+    ledc_update_duty(LEDC_LOW_SPEED_MODE,LEDC_CHANNEL_0);
+}
+void buzzer_stop(void) { ledc_stop(LEDC_LOW_SPEED_MODE,LEDC_CHANNEL_0,0); }
+sensor_reading_t sensor_read(bool thermistor) {
+    sensor_reading_t r={.celsius=NAN}; int raw_total=0,mv_total=0;
+    for (int i=0;i<8;i++) {
+        int raw=adc1_get_raw(thermistor ? THERMISTOR_CHANNEL : LIGHT_CHANNEL);
+        if (raw<0) return r;
+        int mv=(int)esp_adc_cal_raw_to_voltage(raw,&calibration);
+        raw_total+=raw; mv_total+=mv;
+    }
+    r.raw=raw_total/8; r.volts=mv_total/8000.0f;
+    r.level=(int)(r.volts*100/ADC_REFERENCE); if (r.level>100) r.level=100;
+    if (thermistor && r.raw>8 && r.raw<4087 && r.volts>0 && r.volts<ADC_REFERENCE) {
+        r.celsius=sensor_thermistor_c(r.volts,ADC_REFERENCE,THERMISTOR_SERIES,THERMISTOR_R25,
+            THERMISTOR_BETA,THERMISTOR_TO_GROUND);
+    }
+    return r;
+}
+void clock_update(bool online) {
+    static bool started;
+    if (online && !started) {
+        esp_sntp_setoperatingmode(SNTP_OPMODE_POLL);
+        esp_sntp_setservername(0,"ntp.aliyun.com");
+        esp_sntp_setservername(1,"pool.ntp.org");
+        esp_sntp_init(); started=true;
+    }
+}
+bool clock_text(char out[6]) {
+    time_t now=time(NULL);
+    if (now<1704067200) { out[0]=0; return false; }
+    struct tm local; localtime_r(&now,&local); strftime(out,6,"%H:%M",&local); return true;
+}

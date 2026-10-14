@@ -1,37 +1,26 @@
+/*
+ * Arduino entry point.
+ *
+ * The Arduino core starts FreeRTOS, initialises NVS and then runs setup()
+ * once and loop() forever on its loop task. The firmware itself is plain C
+ * behind firmware.h; this file only bridges the two.
+ */
 #include <Arduino.h>
-#include "hal/Screen.h"
-#include "hal/Buttons.h"
-#include "hal/Battery.h"
-#include "hal/Clock.h"
-#include "hal/Buzzer.h"
-#include "hal/Light.h"
-#include "hal/Thermistor.h"
-#include "hal/I2c.h"
-#include "hal/Wifi.h"
-#include "services/MqttClient.h"
-#include "ui/Shell.h"
+
+#include "firmware.h"
+
+namespace {
+constexpr unsigned long kSerialBaud = 115200;
+// Yields to lower-priority tasks (idle/watchdog) and sets the button poll rate.
+constexpr uint32_t kLoopIntervalMs = 5;
+}  // namespace
 
 void setup() {
-  Serial.begin(115200);
-  analogReadResolution(12);
-  hal::screen::begin();
-  hal::buttons::begin();
-  hal::battery::begin();
-  hal::clock::begin();
-  hal::buzzer::begin();
-  hal::light::begin();
-  hal::thermistor::begin();
-#ifdef XIAOMIAO_I2C_DIAGNOSTICS
-  hal::i2c::diagnose();
-#endif
-  hal::wifi::begin();
-  const bool mqttReady = mqtt::begin();
-  shell::begin();
-  Serial.printf("XiaoMiao ready; heap=%u; MQTT=%s\n", ESP.getFreeHeap(), mqttReady ? "ready" : "unavailable");
+    Serial.begin(kSerialBaud);
+    firmware_init();
 }
+
 void loop() {
-  hal::wifi::update(millis());
-  hal::clock::update();
-  shell::loop();
-  delay(1);
+    firmware_loop();
+    delay(kLoopIntervalMs);
 }

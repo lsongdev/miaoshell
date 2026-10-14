@@ -1,21 +1,36 @@
 #pragma once
-#include <Arduino.h>
+/* XiaoMiao handheld board definition. Check every value before porting. */
 
-// ESP32 XiaoMiao handheld reference pinout. Confirm against your revision.
-namespace board {
-constexpr int tftCs = 5, tftDc = 4, tftReset = 19;
-constexpr int spiClock = 18, spiMosi = 23, sdCs = 22;
-constexpr int buttons[] = {2, 13, 27, 35, 34, 12}; // Up Down Left Right A B
-constexpr int light = 36, thermistor = 39, buzzer = 14;
-constexpr int i2cSda = 21, i2cScl = 15;
-// Reference NTC circuit assumptions; calibrate against this board revision.
-constexpr float adcReference = 3.3f, thermistorSeries = 10000.0f;
-constexpr float thermistorR25 = 10000.0f, thermistorBeta = 3950.0f;
-constexpr bool thermistorToGround = true;
-constexpr int width = 160, height = 128, statusHeight = 16;
-constexpr uint8_t displayRotation = 3;
-// No verified battery ADC in the reference. Enable only with measured wiring.
-constexpr int batteryPin = -1;
-constexpr float batteryDivider = 2.0f;
-constexpr float batteryEmpty = 3.3f, batteryFull = 4.2f;
-}
+/* ST7735 display on SPI2; the SD slot shares the bus and stays deselected. */
+#define TFT_CS 5
+#define TFT_DC 4
+#define TFT_RESET 19
+#define SPI_CLOCK 18
+#define SPI_MOSI 23
+#define SD_CS 22
+#define LCD_WIDTH 160
+#define LCD_HEIGHT 128
+#define STATUS_HEIGHT 16
+
+/* Buttons are active low. GPIO34/35 are input-only and use external pull-ups. */
+#define BUTTON_UP_PIN 2
+#define BUTTON_DOWN_PIN 13
+#define BUTTON_LEFT_PIN 27
+#define BUTTON_RIGHT_PIN 35
+#define BUTTON_A_PIN 34
+#define BUTTON_B_PIN 12
+
+#define BUZZER_PIN 14
+
+/* I2C header, used only by the optional motion sensor drivers. */
+#define I2C_SDA 21
+#define I2C_SCL 15
+
+/* Analog sensors on ADC1: light on GPIO36, NTC thermistor on GPIO39. */
+#define LIGHT_CHANNEL ADC_CHANNEL_0
+#define THERMISTOR_CHANNEL ADC_CHANNEL_3
+#define ADC_REFERENCE 3.3f
+#define THERMISTOR_SERIES 10000.0f
+#define THERMISTOR_R25 10000.0f
+#define THERMISTOR_BETA 3950.0f
+#define THERMISTOR_TO_GROUND true

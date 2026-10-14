@@ -26,9 +26,9 @@ jobs:
       - name: Build PlatformIO Project
         run: pio run
 
-      - name: Check app input and sensor logic
+      - name: Check C Wi-Fi and input logic
         run: |
-          c++ -std=c++11 -Wall -Wextra -Werror -fsanitize=address,undefined test/test_logic.cpp -o /tmp/xiaomiao-logic-tests
+          cc -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined test/test_logic.c src/services/wifi_policy.c src/services/morse.c src/games/snake.c src/games/twenty48.c src/ui/input.c -lm -o /tmp/xiaomiao-logic-tests
           /tmp/xiaomiao-logic-tests
 
       - name: Locate and rename firmware binary

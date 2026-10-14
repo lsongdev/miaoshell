@@ -1,0 +1,125 @@
+#include "display.h"
+#include <stdarg.h>
+#include <stdio.h>
+#include <string.h>
+#include "BoardConfig.h"
+#include "font.h"
+#include "st7735.h"
+#include "esp_heap_caps.h"
+
+#define PIXELS (LCD_WIDTH * LCD_HEIGHT)
+
+/* Pixels are stored byte-swapped, ready for SPI. `shown` mirrors the panel. */
+static uint16_t *frame, *shown;
+static bool full_refresh = true;
+
+static inline uint16_t to_panel(uint16_t color) { return __builtin_bswap16(color); }
+
+esp_err_t display_init(void)
+{
+    frame = heap_caps_calloc(PIXELS, sizeof(*frame), MALLOC_CAP_DMA);
+    shown = heap_caps_calloc(PIXELS, sizeof(*shown), MALLOC_CAP_8BIT);
+    if (!frame || !shown) return ESP_ERR_NO_MEM;
+    esp_err_t err = st7735_init();
+    if (err != ESP_OK) return err;
+    display_flush();
+    return ESP_OK;
+}
+
+void display_clear(uint16_t color)
+{
+    uint16_t c = to_panel(color);
+    for (int i = 0; i < PIXELS; i++) frame[i] = c;
+}
+
+void display_fill_rect(int x, int y, int w, int h, uint16_t color)
+{
+    int x0 = x < 0 ? 0 : x, y0 = y < 0 ? 0 : y;
+    int x1 = x + w > LCD_WIDTH ? LCD_WIDTH : x + w;
+    int y1 = y + h > LCD_HEIGHT ? LCD_HEIGHT : y + h;
+    uint16_t c = to_panel(color);
+    for (int row = y0; row < y1; row++) {
+        uint16_t *p = frame + row * LCD_WIDTH;
+        for (int col = x0; col < x1; col++) p[col] = c;
+    }
+}
+
+void display_rect(int x, int y, int w, int h, uint16_t color)
+{
+    if (w <= 0 || h <= 0) return;
+    display_fill_rect(x, y, w, 1, color);
+    display_fill_rect(x, y + h - 1, w, 1, color);
+    display_fill_rect(x, y, 1, h, color);
+    display_fill_rect(x + w - 1, y, 1, h, color);
+}
+
+void display_hline(int x, int y, int w, uint16_t color) { display_fill_rect(x, y, w, 1, color); }
+
+void display_glyph(int x, int y, uint16_t color, int scale, uint8_t code)
+{
+    const uint8_t *columns = &font[code * 5];
+    for (int col = 0; col < 5; col++)
+        for (int row = 0; row < DISPLAY_CHAR_HEIGHT; row++)
+            if (columns[col] & (1 << row))
+                display_fill_rect(x + col * scale, y + row * scale, scale, scale, color);
+}
+
+int display_text(int x, int y, uint16_t color, int scale, const char *text)
+{
+    for (; *text && x < LCD_WIDTH; text++) {
+        unsigned char c = (unsigned char)*text;
+        display_glyph(x, y, color, scale, c < 32 || c > 126 ? '?' : c);
+        x += DISPLAY_CHAR_WIDTH * scale;
+    }
+    return x;
+}
+
+int display_text_width(const char *text, int scale)
+{
+    size_t n = strlen(text);
+    /* The last glyph's spacing column is not part of the visible width. */
+    return n ? (int)n * DISPLAY_CHAR_WIDTH * scale - scale : 0;
+}
+
+void display_text_fit(int x, int y, int max_width, uint16_t color, int scale, const char *text)
+{
+    if (display_text_width(text, scale) <= max_width) {
+        display_text(x, y, color, scale, text);
+        return;
+    }
+    int advance = DISPLAY_CHAR_WIDTH * scale;
+    int keep = (max_width - display_text_width("..", scale)) / advance;
+    char clipped[LCD_WIDTH / DISPLAY_CHAR_WIDTH + 3];
+    if (keep < 0) keep = 0;
+    if (keep > (int)sizeof(clipped) - 3) keep = (int)sizeof(clipped) - 3;
+    memcpy(clipped, text, (size_t)keep);
+    memcpy(clipped + keep, "..", 3);
+    display_text(x, y, color, scale, clipped);
+}
+
+int display_printf(int x, int y, uint16_t color, int scale, const char *format, ...)
+{
+    char text[LCD_WIDTH / DISPLAY_CHAR_WIDTH + 1];
+    va_list args;
+    va_start(args, format);
+    vsnprintf(text, sizeof(text), format, args);
+    va_end(args);
+    return display_text(x, y, color, scale, text);
+}
+
+void display_flush(void)
+{
+    int first = -1, last = -1;
+    for (int y = 0; y < LCD_HEIGHT; y++) {
+        const uint16_t *row = frame + y * LCD_WIDTH;
+        if (full_refresh || memcmp(row, shown + y * LCD_WIDTH, LCD_WIDTH * sizeof(*row))) {
+            if (first < 0) first = y;
+            last = y;
+        }
+    }
+    if (first < 0) return;
+    int rows = last - first + 1;
+    st7735_write_rows(first, rows, frame + first * LCD_WIDTH);
+    memcpy(shown + first * LCD_WIDTH, frame + first * LCD_WIDTH, (size_t)rows * LCD_WIDTH * sizeof(*frame));
+    full_refresh = false;
+}

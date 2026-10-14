@@ -1,0 +1,52 @@
+#include "firmware.h"
+#include "hal/display.h"
+#include "hal/hardware.h"
+#include "services/mqtt_service.h"
+#include "services/wifi_manager.h"
+#include "ui/shell.h"
+#include "esp_idf_version.h"
+#include "esp_log.h"
+#include "esp_system.h"
+#include "nvs_flash.h"
+#ifdef XIAOMIAO_I2C_DIAGNOSTICS
+#include "hal/motion.h"
+#endif
+
+static const char *TAG = "firmware";
+
+#ifdef XIAOMIAO_I2C_DIAGNOSTICS
+/* Read-only probe of the I2C header; logs every responding address. */
+static void i2c_diagnostics(void)
+{
+    motion_bus_t bus;
+    if (motion_bus_init(&bus) != ESP_OK) return;
+    motion_bus_diagnose(bus);
+    i2c_driver_delete(bus);
+}
+#endif
+
+void firmware_init(void)
+{
+    ESP_LOGI(TAG, "%s %s, ESP-IDF %s", FIRMWARE_NAME, FIRMWARE_VERSION, esp_get_idf_version());
+
+    /* Arduino has already initialised NVS (erasing it on a layout change), so
+       this only confirms it is usable before services read their settings. */
+    ESP_ERROR_CHECK(nvs_flash_init());
+    ESP_ERROR_CHECK(hardware_init());
+    ESP_ERROR_CHECK(display_init());
+    shell_splash();
+
+#ifdef XIAOMIAO_I2C_DIAGNOSTICS
+    i2c_diagnostics();
+#endif
+
+    ESP_ERROR_CHECK(wifi_manager_init());
+    ESP_ERROR_CHECK(mqtt_service_init());
+    shell_init();
+    ESP_LOGI(TAG, "Ready, free heap %u bytes", (unsigned)esp_get_free_heap_size());
+}
+
+void firmware_loop(void)
+{
+    shell_tick();
+}
