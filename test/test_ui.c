@@ -37,6 +37,8 @@ static shell_key_t pending = KEY_NONE;
 static bool pending_long;
 static int entered, left, committed, about_entered;
 static char result[129];
+static wifi_snapshot_t service_wifi;
+static unsigned scans;
 static const char *output_dir;
 esp_err_t st7735_init(void) { return ESP_OK; }
 void st7735_write_rows(int y, int rows, const uint16_t *pixels) {
@@ -46,7 +48,10 @@ void st7735_write_rows(int y, int rows, const uint16_t *pixels) {
 uint32_t hardware_millis(void) { return now; }
 void clock_update(bool online) { (void)online; }
 bool clock_text(char out[6]) { memcpy(out, "12:34", 6); return true; }
-void wifi_manager_snapshot(wifi_snapshot_t *out) { memset(out, 0, sizeof(*out)); }
+void wifi_manager_snapshot(wifi_snapshot_t *out) { *out=service_wifi; }
+bool wifi_manager_scan(void) { scans++; service_wifi.policy.scanning=true; return true; }
+bool wifi_manager_join(const char *ssid, const char *password) { (void)ssid; (void)password; return true; }
+bool wifi_manager_forget(void) { return true; }
 void buttons_poll(uint32_t time, input_handler_t handler, void *user) {
     (void)time;
     if (pending != KEY_NONE) {
@@ -58,7 +63,6 @@ void buttons_poll(uint32_t time, input_handler_t handler, void *user) {
 static void enter(void) { entered++; }
 static void leave(void) { left++; }
 static void empty(void) {}
-const app_t wifi_app = {.title="Wi-Fi", .enter=enter, .leave=leave, .draw=empty};
 #define APP(name, label) const app_t name = {.title=label, .draw=empty}
 const app_t light_app = {.title="Light", .enter=enter, .leave=leave, .draw=empty};
 APP(thermometer_app,"Temp"); APP(sound_app,"Sound");
@@ -93,6 +97,10 @@ static void snapshot(const char *name) {
 }
 int main(int argc, char **argv) {
     assert(argc==2); output_dir=argv[1];
+    service_wifi.policy.state=NET_ONLINE;
+    snprintf(service_wifi.active_ssid,sizeof(service_wifi.active_ssid),"Home Wi-Fi");
+    snprintf(service_wifi.saved_ssid,sizeof(service_wifi.saved_ssid),"Home Wi-Fi");
+    snprintf(service_wifi.ip,sizeof(service_wifi.ip),"192.168.1.42");
     assert(display_init()==ESP_OK);
     shell_init(); settle();
     snapshot("home");
@@ -131,8 +139,14 @@ int main(int argc, char **argv) {
     key(KEY_LEFT,false); key(KEY_A,false); assert(about_entered==1);
     key(KEY_B,false); key(KEY_LEFT,false); key(KEY_A,false);
     key(KEY_DOWN,false); key(KEY_A,false); /* Settings -> Wi-Fi */
-    assert(entered==3);
-    key(KEY_B,false); assert(left==3); /* Wi-Fi -> Settings, keeping the selected row */
+    assert(entered==2 && scans==0);
+    snapshot("wifi-overview");
+    key(KEY_DOWN,false); key(KEY_A,false); assert(scans==1);
+    service_wifi.networks[0]=(wifi_network_t){.ssid="Home Wi-Fi", .rssi=-42, .secured=true, .personal=true};
+    service_wifi.networks[1]=(wifi_network_t){.ssid="Guest", .rssi=-67, .personal=true};
+    service_wifi.count=2; service_wifi.policy.scanning=false; service_wifi.scan_revision++;
+    settle(); snapshot("wifi-results");
+    key(KEY_B,false); assert(left==2); /* Wi-Fi -> Settings, keeping the selected row */
     key(KEY_DOWN,false); key(KEY_A,false); /* Settings -> Appearance */
     snapshot("appearance");
     key(KEY_DOWN,false); key(KEY_A,false); /* Animate off */

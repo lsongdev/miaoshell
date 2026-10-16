@@ -79,6 +79,7 @@ void ui_menu(int y, int height, int count, int selected, tm_option *options)
         ui_context_init(&ui, buffer, height);
         tm_list_page_init(&list, &ui, count, options, TM_LIST_NORMAL, NULL);
         list.page.methods->in_para_init(&list);
+        tm_list_page_select(&list, selected);
         previous = options;
         previous_height = height;
         previous_count = count;

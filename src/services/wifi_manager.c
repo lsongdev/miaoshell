@@ -38,7 +38,7 @@ static wifi_snapshot_t published;
 /* All following state belongs to the Wi-Fi task, never to callbacks/UI. */
 static wifi_snapshot_t view;
 static wifi_credentials_t current, saved;
-static bool candidate, seed_disabled;
+static bool candidate, seed_disabled, scan_pending;
 static uint32_t now_ms(void) { return (uint32_t)(esp_timer_get_time()/1000); }
 static void event(void *arg, esp_event_base_t base, int32_t id, void *data) {
     (void)arg;
@@ -176,7 +176,7 @@ static void handle(const message_t *m, uint32_t now) {
     case CMD_JOIN:
         current=m->credentials; candidate=true; view.save_failed=false;
         wifi_policy_join(&view.policy,now); break;
-    case CMD_SCAN: wifi_policy_scan(&view.policy,now); break;
+    case CMD_SCAN: scan_pending=true; wifi_policy_scan(&view.policy,now); break;
     case CMD_PAUSE: wifi_policy_pause(&view.policy,now); break;
     case CMD_RESUME:
         if (wifi_credentials_valid(&current)) wifi_policy_join(&view.policy,now);
@@ -237,6 +237,10 @@ static void handle(const message_t *m, uint32_t now) {
     }
 }
 static void publish(void) {
+    if (scan_pending && !view.policy.scanning && !view.policy.scan_requested) {
+        view.scan_revision++;
+        scan_pending=false;
+    }
     memcpy(view.saved_ssid,saved.ssid,sizeof(view.saved_ssid));
     memcpy(view.active_ssid,current.ssid,sizeof(view.active_ssid));
     view.rssi=-127;

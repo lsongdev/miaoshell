@@ -5,22 +5,16 @@
 #include "ui/widgets.h"
 #include "hal/display.h"
 
-/* The manage page shows connection details above its list. */
-#define HEADER_Y UI_CONTENT_Y
-#define MANAGE_LIST_Y 46
 #define BUSY "Wi-Fi busy, try again"
+enum { ITEM_STATUS, ITEM_IP, ITEM_NETWORK, ITEM_FORGET, ITEM_SCAN, ACTION_COUNT };
 
-typedef enum { PAGE_NETWORKS, PAGE_MANAGE, PAGE_FORGET } page_t;
-typedef enum { MANAGE_RECONNECT, MANAGE_PAUSE, MANAGE_HIDDEN, MANAGE_FORGET, MANAGE_COUNT } manage_item_t;
-
-static const char *const manage_labels[MANAGE_COUNT] = {
-    "Reconnect", "Pause auto-connect", "Join hidden network", "Forget saved network",
-};
-
-static page_t page;
 static int selected;
+static bool confirming, scan_pending, scanned;
+static uint32_t scan_revision;
+/* A manual scan replaces this list once. Live connection snapshots never reorder it. */
+static wifi_network_t networks[WIFI_MAX_NETWORKS];
+static size_t network_count;
 static char chosen_ssid[33];
-
 static bool online(const wifi_snapshot_t *w) { return w->policy.state == NET_ONLINE; }
 
 static void connect_chosen(const char *password)
@@ -38,21 +32,10 @@ static void connect_chosen(const char *password)
     shell_notify(message);
 }
 
-static void hidden_ssid_entered(const char *ssid)
-{
-    if (!ssid[0] || strlen(ssid) > 32) {
-        shell_notify("SSID must be 1-32 chars");
-        return;
-    }
-    snprintf(chosen_ssid, sizeof(chosen_ssid), "%s", ssid);
-    shell_edit("Password (blank = open)", "", 63, true, connect_chosen);
-}
-
-static void join_network(int index)
+static void join_network(size_t index)
 {
     const wifi_snapshot_t *w = shell_wifi();
-    if (w->policy.scanning) { shell_notify("Scan in progress"); return; }
-    const wifi_network_t *ap = &w->networks[index];
+    const wifi_network_t *ap = &networks[index];
     if (!ap->personal) { shell_notify("Security type unsupported"); return; }
     if (online(w) && !strcmp(w->active_ssid, ap->ssid)) { shell_notify("Already connected"); return; }
     snprintf(chosen_ssid, sizeof(chosen_ssid), "%s", ap->ssid);
@@ -60,153 +43,75 @@ static void join_network(int index)
     else connect_chosen("");
 }
 
-static void manage_action(int item)
+static void scan(void)
 {
     const wifi_snapshot_t *w = shell_wifi();
-    switch (item) {
-    case MANAGE_RECONNECT:
-        if (!w->active_ssid[0] && !w->saved_ssid[0]) shell_notify("No saved network");
-        else shell_notify(wifi_manager_resume() ? "Reconnecting..." : BUSY);
-        break;
-    case MANAGE_PAUSE:
-        shell_notify(wifi_manager_pause() ? "Auto-connect paused" : BUSY);
-        break;
-    case MANAGE_HIDDEN:
-        shell_edit("Hidden network SSID", "", 32, false, hidden_ssid_entered);
-        break;
-    case MANAGE_FORGET:
-        page = PAGE_FORGET;
-        break;
+    if (scan_pending || w->policy.scanning || w->policy.scan_requested) {
+        shell_notify("Scan in progress");
+        return;
     }
+    if (!wifi_manager_scan()) { shell_notify(BUSY); return; }
+    scan_revision = w->scan_revision;
+    scan_pending = true;
 }
 
 static void enter(void)
 {
-    page = PAGE_NETWORKS;
-    selected = 0;
-    if (!wifi_manager_scan()) shell_notify(BUSY);
+    selected = ITEM_FORGET;
+    confirming = false;
 }
 
 static void tick(uint32_t now)
 {
     (void)now;
-    /* Scan results may shrink under the cursor. */
-    if (page == PAGE_NETWORKS && (size_t)selected > shell_wifi()->count) selected = 0;
+    const wifi_snapshot_t *w = shell_wifi();
+    if (!scan_pending || w->scan_revision == scan_revision) return;
+    scan_pending = false;
+    if (w->policy.scan_failed) { shell_notify("Scan failed, try again"); return; }
+    network_count = w->count > WIFI_MAX_NETWORKS ? WIFI_MAX_NETWORKS : w->count;
+    memcpy(networks, w->networks, network_count * sizeof(*networks));
+    scanned = true;
+    /* Results open directly below Scan, without a page change. */
+    selected = ITEM_SCAN;
 }
 
 static bool input(shell_key_t key)
 {
     const wifi_snapshot_t *w = shell_wifi();
-    if (page == PAGE_FORGET) {
+    if (confirming) {
         if (key == KEY_A) {
             shell_notify(wifi_manager_forget() ? "Forgetting network..." : BUSY);
-            page = PAGE_MANAGE;
+            confirming = false;
         }
-        if (key == KEY_B) page = PAGE_MANAGE;
+        if (key == KEY_B) confirming = false;
         return true;
     }
-    if (key == KEY_B) {
-        if (page != PAGE_MANAGE) return false;
-        page = PAGE_NETWORKS;
-        selected = 0;
-        return true;
-    }
-    if (page == PAGE_NETWORKS && key == KEY_LEFT) {
-        selected = 0;
-        shell_notify(wifi_manager_scan() ? "Scanning..." : BUSY);
-        return true;
-    }
-
-    int count = page == PAGE_MANAGE ? MANAGE_COUNT : (int)w->count + 1;
+    if (key == KEY_B) return false;
+    int count = ACTION_COUNT + (int)network_count;
     if (key == KEY_UP) selected = ui_menu_move(selected, count, -1);
     if (key == KEY_DOWN) selected = ui_menu_move(selected, count, 1);
     if (key != KEY_A && key != KEY_RIGHT) return true;
-
-    if (page == PAGE_MANAGE) {
-        manage_action(selected);
-    } else if ((size_t)selected < w->count) {
-        join_network(selected);
+    if (selected < ITEM_FORGET) return true;
+    if (selected == ITEM_FORGET) {
+        if (!w->saved_ssid[0] && !w->active_ssid[0]) shell_notify("No saved network");
+        else confirming = true;
+    } else if (selected == ITEM_SCAN) {
+        scan();
+    } else if (scan_pending) {
+        shell_notify("Scan in progress");
     } else {
-        page = PAGE_MANAGE;
-        selected = 0;
+        join_network((size_t)(selected - ACTION_COUNT));
     }
     return true;
-}
-
-static uint16_t state_color(const wifi_policy_t *p)
-{
-    switch (p->state) {
-    case NET_ONLINE: return COLOR_SUCCESS;
-    case NET_FAILED: return COLOR_DANGER;
-    case NET_IDLE: return COLOR_MUTED;
-    default: return COLOR_WARNING;
-    }
-}
-
-static void draw_header(void)
-{
-    const wifi_snapshot_t *w = shell_wifi();
-    ui_status_line(HEADER_Y, state_color(&w->policy),
-                   online(w) ? w->active_ssid : wifi_policy_note(&w->policy));
-
-    char detail[48];
-    if (online(w)) snprintf(detail, sizeof(detail), "IP %s", w->ip);
-    else if (w->saved_ssid[0]) snprintf(detail, sizeof(detail), "Saved: %s", w->saved_ssid);
-    else snprintf(detail, sizeof(detail), "No saved network");
-
-    const char *scan = NULL;
-    uint16_t scan_color = COLOR_MUTED;
-    if (w->policy.scanning) scan = "Scan...";
-    else if (w->policy.scan_requested) scan = "Queued";
-    else if (w->save_failed && online(w)) { scan = "Save failed"; scan_color = COLOR_DANGER; }
-    else if (w->policy.scan_failed) { scan = "Scan failed"; scan_color = COLOR_DANGER; }
-
-    int right = LCD_WIDTH - UI_MARGIN;
-    if (scan) {
-        right -= display_text_width(scan, 1);
-        display_text(right, HEADER_Y + 12, scan_color, 1, scan);
-        right -= 6;
-    }
-    display_text_fit(UI_MARGIN + 9, HEADER_Y + 12, right - UI_MARGIN - 9, COLOR_MUTED, 1, detail);
-    ui_divider(MANAGE_LIST_Y - 4);
-}
-
-static void draw_networks(void)
-{
-    const wifi_snapshot_t *w = shell_wifi();
-    static tm_option options[WIFI_MAX_NETWORKS + 1];
-    static char values[WIFI_MAX_NETWORKS][24];
-    for (size_t i = 0; i < w->count; i++) {
-        const wifi_network_t *ap = &w->networks[i];
-        bool active = !strcmp(w->active_ssid, ap->ssid);
-        const char *state = !ap->personal ? "N/A" : active && online(w) ? "On"
-            : active && w->policy.state == NET_FAILED ? "!"
-            : active && w->policy.state != NET_IDLE ? "..." : "";
-        snprintf(values[i], sizeof(values[i]), "%s %ddBm", state, ap->rssi);
-        options[i] = (tm_option){.text = ap->ssid, .kind = TM_OPTION_TEXT,
-                                  .content = values[i], .mark = ap->secured ? '*' : ' '};
-    }
-    options[w->count] = (tm_option){.text = "Manage networks", .mark = '>'};
-    ui_menu(UI_LIST_Y, LCD_HEIGHT - UI_LIST_Y, w->count + 1, selected, options);
-}
-
-static void draw_manage(void)
-{
-    static tm_option options[MANAGE_COUNT];
-    for (int i = 0; i < MANAGE_COUNT; i++)
-        options[i] = (tm_option){.text = manage_labels[i], .mark = i == MANAGE_FORGET ? '!' : ' '};
-    ui_menu(MANAGE_LIST_Y, LCD_HEIGHT - MANAGE_LIST_Y, MANAGE_COUNT, selected, options);
 }
 
 static void draw_forget(void)
 {
     const wifi_snapshot_t *w = shell_wifi();
     ui_text_center(32, COLOR_TEXT, 1, "Forget saved network?");
-    if (w->saved_ssid[0]) {
-        char name[24];
-        snprintf(name, sizeof(name), "%.22s", w->saved_ssid);
-        ui_text_center(50, COLOR_ACCENT, 1, name);
-    }
+    char name[24];
+    snprintf(name, sizeof(name), "%.22s", w->saved_ssid[0] ? w->saved_ssid : w->active_ssid);
+    ui_text_center(50, COLOR_ACCENT, 1, name);
     ui_text_center(70, COLOR_MUTED, 1, "Its password is erased");
     ui_text_center(82, COLOR_MUTED, 1, "and auto-connect stops.");
     ui_divider(100);
@@ -216,34 +121,30 @@ static void draw_forget(void)
 
 static void draw(void)
 {
+    if (confirming) { draw_forget(); return; }
     const wifi_snapshot_t *w = shell_wifi();
-    if (page == PAGE_FORGET) { draw_forget(); return; }
-    if (page == PAGE_MANAGE) {
-        draw_header();
-        draw_manage();
-        return;
+    static tm_option options[WIFI_MAX_NETWORKS + ACTION_COUNT];
+    static char values[WIFI_MAX_NETWORKS][24];
+    bool active = online(w) || w->policy.state == NET_CONNECTING || w->policy.state == NET_DHCP;
+    const char *ssid = active ? w->active_ssid : w->saved_ssid;
+    options[ITEM_STATUS] = (tm_option){.text="Status", .kind=TM_OPTION_TEXT,
+                                     .content=wifi_policy_note(&w->policy), .mark=' '};
+    options[ITEM_IP] = (tm_option){.text="IP", .kind=TM_OPTION_TEXT,
+                                 .content=online(w) && w->ip[0] ? w->ip : "--", .mark=' '};
+    options[ITEM_NETWORK] = (tm_option){.text=active ? "Wi-Fi" : "Saved", .kind=TM_OPTION_TEXT,
+                                      .content=ssid[0] ? ssid : "(none)", .mark=' '};
+    options[ITEM_FORGET] = (tm_option){.text="Forget", .mark='!'};
+    const char *status = scan_pending ? (w->policy.scan_requested ? "Queued" : "Scanning...")
+        : !scanned ? "" : network_count ? "" : "No networks";
+    options[ITEM_SCAN] = (tm_option){.text="Scan", .kind=TM_OPTION_TEXT, .content=status};
+    for (size_t i = 0; i < network_count; i++) {
+        const wifi_network_t *ap = &networks[i];
+        const char *state = !ap->personal ? "N/A" : online(w) && !strcmp(w->active_ssid, ap->ssid) ? "On" : "";
+        snprintf(values[i], sizeof(values[i]), "%s %ddBm", state, ap->rssi);
+        options[i + ACTION_COUNT] = (tm_option){.text=ap->ssid, .kind=TM_OPTION_TEXT,
+                                               .content=values[i], .mark=ap->secured ? '*' : ' '};
     }
-    draw_networks();
-    if (!w->count)
-        ui_text_center(UI_LIST_Y + UI_ROW_H + 12, COLOR_MUTED, 1,
-                       w->policy.scanning || w->policy.scan_requested ? "Searching..." : "No networks found");
+    ui_menu(UI_LIST_Y, LCD_HEIGHT - UI_LIST_Y, ACTION_COUNT + network_count, selected, options);
 }
 
-static const char *badge(void)
-{
-    switch (shell_wifi()->policy.state) {
-    case NET_ONLINE: return "On";
-    case NET_IDLE: return "Off";
-    case NET_FAILED: return "Error";
-    default: return "...";
-    }
-}
-
-const app_t wifi_app = {
-    .title = "Wi-Fi",
-    .enter = enter,
-    .tick = tick,
-    .input = input,
-    .draw = draw,
-    .badge = badge,
-};
+const app_t wifi_app = {.title="Wi-Fi", .enter=enter, .tick=tick, .input=input, .draw=draw};

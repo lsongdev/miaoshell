@@ -9,6 +9,7 @@ typedef struct {
     wifi_policy_t policy;
     wifi_network_t networks[WIFI_MAX_NETWORKS];
     size_t count;
+    uint32_t scan_revision; /* Advances when a requested scan finishes, including errors. */
     char saved_ssid[33], active_ssid[33], ip[16];
     int rssi, reason;
     esp_err_t last_error;
