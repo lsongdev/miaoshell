@@ -1,90 +1,96 @@
-/* Light and Thermometer: live ADC readings, refreshed four times a second. */
+/* Native tinymenu live curves, sampled at 4 Hz while the page is open. */
 #include <math.h>
-#include <stdio.h>
 #include "ui/app.h"
+#include "ui/appearance.h"
 #include "ui/theme.h"
 #include "ui/widgets.h"
-#include "hal/display.h"
 #include "hal/hardware.h"
 
 #define SAMPLE_INTERVAL_MS 250
+#define HISTORY_DEPTH 320
 #define TEMP_MIN_C (-40.0f)
 #define TEMP_MAX_C 125.0f
-/* Range covered by the thermometer bar. */
-#define TEMP_BAR_LOW_C 0.0f
-#define TEMP_BAR_HIGH_C 50.0f
 
-static sensor_reading_t reading;
-static uint32_t sampled;
-static bool thermistor;
+static tm_ui ui;
+static tm_wave_page chart;
+static tm_wave_data wave;
+static int16_t history[HISTORY_DEPTH];
+static uint8_t buffer[LCD_WIDTH * ((LCD_HEIGHT - UI_STATUS_H + 7) / 8)];
+static uint32_t sampled, last_frame;
+static unsigned revision;
+static bool thermistor, valid;
+
+static void start_curve(void)
+{
+    ui_context_init(&ui, buffer, LCD_HEIGHT - UI_STATUS_H);
+    wave = (tm_wave_data){.text=thermistor ? "Temp C" : "Light %", .type=TM_WAVE_SOLID,
+                          .data=history, .depth=HISTORY_DEPTH,
+                          .decimals=thermistor ? TM_DECIMALS_1 : TM_DECIMALS_0,
+                          .fixed_min=0, .fixed_max=thermistor ? 0 : 100};
+    tm_wave_page_init(&chart, &ui, 1, &wave, NULL);
+    chart.page.methods->in_para_init(&chart);
+    revision = appearance_revision();
+    last_frame = hardware_millis();
+}
 
 static void sample(uint32_t now)
 {
-    reading = sensor_read(thermistor);
+    sensor_reading_t reading = sensor_read(thermistor);
+    bool next_valid = thermistor ? isfinite(reading.celsius) && reading.celsius >= TEMP_MIN_C && reading.celsius <= TEMP_MAX_C
+        : isfinite(reading.volts) && reading.raw >= 0 && reading.raw <= 4095 && reading.level >= 0 && reading.level <= 100;
     sampled = now;
+    if (next_valid) {
+        /* A sensor failure is a gap, not a zero-degree sample or a line across missing data. */
+        if (!valid) start_curve();
+        tm_wave_page_push(&chart, 0, thermistor ? (int16_t)lroundf(reading.celsius * 10) : reading.level);
+    }
+    valid = next_valid;
 }
 
-static void enter_light(void) { thermistor = false; sample(hardware_millis()); }
-static void enter_thermometer(void) { thermistor = true; sample(hardware_millis()); }
+static void enter(bool temperature)
+{
+    thermistor = temperature;
+    valid = false;
+    sample(hardware_millis());
+}
+static void enter_light(void) { enter(false); }
+static void enter_thermometer(void) { enter(true); }
 
 static void tick(uint32_t now)
 {
+    if (valid && wave.stopped) return;
     if (now - sampled >= SAMPLE_INTERVAL_MS) sample(now);
 }
 
-static void draw_details(int y)
+static bool input(shell_key_t key)
 {
-    char value[16];
-    snprintf(value, sizeof(value), "%d", reading.raw);
-    ui_info_row(y, "ADC", value);
-    snprintf(value, sizeof(value), "%.2f V", (double)reading.volts);
-    ui_info_row(y + UI_LINE_H, "Voltage", value);
+    if (key == KEY_B) return false;
+    if (!valid) return true;
+    static const tm_msg messages[] = {TM_MSG_UP, TM_MSG_DOWN, TM_MSG_LEFT, TM_MSG_RIGHT, TM_MSG_CLICK};
+    if (key < KEY_B) tm_ui_send(&ui, messages[key]);
+    return true;
 }
 
-static void draw_light(void)
+static void draw(void)
 {
-    char value[8];
-    display_text(UI_MARGIN, 21, COLOR_MUTED, 1, "Ambient light");
-    snprintf(value, sizeof(value), "%d%%", reading.level);
-    ui_text_center(38, COLOR_TEXT, 3, value);
-    ui_progress(UI_MARGIN, 70, LCD_WIDTH - UI_MARGIN * 2, 6, reading.level, COLOR_ACCENT);
-    draw_details(86);
-    display_text(UI_MARGIN, 114, COLOR_MUTED, 1, "Relative, not calibrated");
+    if (!valid) {
+        static tm_option error[] = {
+            {.text="", .mark='!'},
+            {.text="Sensor out of range", .mark=' '},
+        };
+        error[0].text = thermistor ? "Temperature unavailable" : "Light unavailable";
+        ui_menu(UI_LIST_Y, LCD_HEIGHT - UI_LIST_Y, 2, 0, error);
+        return;
+    }
+    if (revision != appearance_revision()) {
+        appearance_apply(&ui);
+        revision = appearance_revision();
+    }
+    uint32_t now = hardware_millis(), elapsed = now - last_frame;
+    last_frame = now;
+    tm_ui_proc(&ui, elapsed > 1000 ? 1000 : elapsed);
+    ui_bitmap(&ui.fb, UI_STATUS_H);
 }
 
-static void draw_thermometer(void)
-{
-    bool valid = isfinite(reading.celsius) && reading.celsius >= TEMP_MIN_C && reading.celsius <= TEMP_MAX_C;
-    char value[12];
-    if (valid) snprintf(value, sizeof(value), "%.1f", (double)reading.celsius);
-    else snprintf(value, sizeof(value), "--.-");
-
-    display_text(UI_MARGIN, 21, COLOR_MUTED, 1, "NTC temperature");
-    /* Number, then a degree glyph and "C", centred as one unit. */
-    int advance = DISPLAY_CHAR_WIDTH * 3;
-    int width = display_text_width(value, 3) + 3 + advance + display_text_width("C", 3);
-    int x = (LCD_WIDTH - width) / 2;
-    uint16_t color = valid ? COLOR_TEXT : COLOR_MUTED;
-    x = display_text(x, 38, color, 3, value);
-    display_glyph(x, 38, color, 3, DISPLAY_GLYPH_DEGREE);
-    display_text(x + advance, 38, color, 3, "C");
-
-    int percent = valid ? (int)((reading.celsius - TEMP_BAR_LOW_C) * 100 / (TEMP_BAR_HIGH_C - TEMP_BAR_LOW_C)) : 0;
-    ui_progress(UI_MARGIN, 70, LCD_WIDTH - UI_MARGIN * 2, 6, percent, COLOR_WARNING);
-    draw_details(86);
-    display_text(UI_MARGIN, 114, COLOR_MUTED, 1, valid ? "Estimate, not calibrated" : "Sensor out of range");
-}
-
-const app_t light_app = {
-    .title = "Light",
-    .enter = enter_light,
-    .tick = tick,
-    .draw = draw_light,
-};
-
-const app_t thermometer_app = {
-    .title = "Temp",
-    .enter = enter_thermometer,
-    .tick = tick,
-    .draw = draw_thermometer,
-};
+const app_t light_app = {.title="Light", .enter=enter_light, .tick=tick, .input=input, .draw=draw};
+const app_t thermometer_app = {.title="Temp", .enter=enter_thermometer, .tick=tick, .input=input, .draw=draw};

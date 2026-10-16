@@ -36,6 +36,8 @@ test: ## Run host logic and UI rendering tests
 	"$(BUILD_DIR)/ui-tests" "$(BUILD_DIR)"
 	$(CC) -std=gnu11 -Wall -Wextra -Werror -fsanitize=address,undefined -Itest/host -Isrc -Iinclude -I../tinybutton/src -I../tinymenu/src test/test_wifi_ui.c src/ui/apps/wifi_app.c src/services/wifi_policy.c -o "$(BUILD_DIR)/wifi-ui-tests"
 	"$(BUILD_DIR)/wifi-ui-tests"
+	$(CC) -std=gnu11 -Wall -Wextra -Werror -Wno-unused-parameter -fsanitize=address,undefined -Itest/host -Isrc -Iinclude -I../tinybutton/src -I../tinymenu/src test/test_sensors.c src/ui/apps/sensor_apps.c $(MENU_SOURCES) -lm -o "$(BUILD_DIR)/sensor-tests"
+	"$(BUILD_DIR)/sensor-tests" "$(BUILD_DIR)"
 
 clean: ## Remove build output
 	$(PIO) run -e "$(ENV)" -t clean
