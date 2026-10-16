@@ -3,12 +3,15 @@
 #include "ui/app.h"
 #include "ui/theme.h"
 #include "ui/widgets.h"
-#include "hal/display.h"
 
 #define BUSY "Wi-Fi busy, try again"
-enum { ITEM_STATUS, ITEM_IP, ITEM_NETWORK, ITEM_FORGET, ITEM_SCAN, ACTION_COUNT };
+enum { ITEM_NETWORK, ITEM_DETAIL, ITEM_FORGET, ITEM_SCAN, FIRST_NETWORK };
+#define MAX_ROWS (WIFI_MAX_NETWORKS + FIRST_NETWORK)
+static tm_option options[MAX_ROWS];
+static int row_ids[MAX_ROWS], row_count;
+static int confirm_selected;
 
-static int selected;
+static int selected = ITEM_SCAN; /* Stable row identity, independent of hidden rows. */
 static bool confirming, scan_pending, scanned;
 static uint32_t scan_revision;
 /* A manual scan replaces this list once. Live connection snapshots never reorder it. */
@@ -47,7 +50,6 @@ static void scan(void)
 {
     const wifi_snapshot_t *w = shell_wifi();
     if (scan_pending || w->policy.scanning || w->policy.scan_requested) {
-        shell_notify("Scan in progress");
         return;
     }
     if (!wifi_manager_scan()) { shell_notify(BUSY); return; }
@@ -57,7 +59,7 @@ static void scan(void)
 
 static void enter(void)
 {
-    selected = ITEM_FORGET;
+    selected = shell_wifi()->saved_ssid[0] ? ITEM_FORGET : ITEM_SCAN;
     confirming = false;
 }
 
@@ -75,76 +77,98 @@ static void tick(uint32_t now)
     selected = ITEM_SCAN;
 }
 
-static bool input(shell_key_t key)
+static void add_row(int id, const char *text, const char *content, char mark)
+{
+    row_ids[row_count] = id;
+    options[row_count++] = (tm_option){.text=text, .kind=content ? TM_OPTION_TEXT : TM_OPTION_PLAIN,
+                                      .content=content, .mark=mark};
+}
+
+static int build_menu(void)
 {
     const wifi_snapshot_t *w = shell_wifi();
-    if (confirming) {
-        if (key == KEY_A) {
-            shell_notify(wifi_manager_forget() ? "Forgetting network..." : BUSY);
-            confirming = false;
+    row_count = 0;
+    const char *ssid = w->policy.state != NET_IDLE && w->active_ssid[0] ? w->active_ssid : w->saved_ssid;
+    if (ssid[0]) {
+        add_row(ITEM_NETWORK, ssid, NULL, online(w) ? '+' : w->policy.state == NET_FAILED ? '!' : '-');
+        if (online(w)) {
+            if (w->ip[0]) add_row(ITEM_DETAIL, w->ip, NULL, ' ');
+        } else {
+            add_row(ITEM_DETAIL, w->policy.state == NET_IDLE ? "Disconnected" : wifi_policy_note(&w->policy), NULL, ' ');
         }
+    } else {
+        add_row(ITEM_NETWORK, "Not connected", NULL, ' ');
+    }
+    if (w->saved_ssid[0]) add_row(ITEM_FORGET, "Forget", NULL, '!');
+    const char *scan_label = scan_pending ? (w->policy.scan_requested ? "Scan queued..." : "Scanning...")
+        : scanned ? "Scan again" : "Scan";
+    add_row(ITEM_SCAN, scan_label, NULL, '>');
+    static char values[WIFI_MAX_NETWORKS][20];
+    int visible = 0;
+    for (size_t i = 0; i < network_count; i++) {
+        const wifi_network_t *ap = &networks[i];
+        if (online(w) && !strcmp(w->active_ssid, ap->ssid)) continue;
+        snprintf(values[i], sizeof(values[i]), ap->personal ? "%ddBm" : "N/A %ddBm", ap->rssi);
+        add_row(FIRST_NETWORK + i, ap->ssid, values[i], ap->secured ? '*' : ' ');
+        visible++;
+    }
+    if (scanned && !scan_pending && !visible) {
+        for (int i = 0; i < row_count; i++) if (row_ids[i] == ITEM_SCAN) {
+            options[i].kind = TM_OPTION_TEXT;
+            options[i].content = network_count ? "No other networks" : "No networks";
+        }
+    }
+    /* Keep the selected action/network when status rows appear or disappear. */
+    for (int i = 0; i < row_count; i++) if (row_ids[i] == selected) return i;
+    selected = ITEM_SCAN;
+    for (int i = 0; i < row_count; i++) if (row_ids[i] == selected) return i;
+    return 0;
+}
+
+static bool input(shell_key_t key)
+{
+    if (confirming) {
         if (key == KEY_B) confirming = false;
+        if (key == KEY_UP) confirm_selected = ui_menu_move(confirm_selected, 4, -1);
+        if (key == KEY_DOWN) confirm_selected = ui_menu_move(confirm_selected, 4, 1);
+        if (key == KEY_A || key == KEY_RIGHT) {
+            if (confirm_selected == 2) {
+                shell_notify(wifi_manager_forget() ? "Forgetting network..." : BUSY);
+                confirming = false;
+            } else if (confirm_selected == 3) confirming = false;
+        }
         return true;
     }
     if (key == KEY_B) return false;
-    int count = ACTION_COUNT + (int)network_count;
-    if (key == KEY_UP) selected = ui_menu_move(selected, count, -1);
-    if (key == KEY_DOWN) selected = ui_menu_move(selected, count, 1);
+    int index = build_menu();
+    if (key == KEY_UP) index = ui_menu_move(index, row_count, -1);
+    if (key == KEY_DOWN) index = ui_menu_move(index, row_count, 1);
+    selected = row_ids[index];
     if (key != KEY_A && key != KEY_RIGHT) return true;
-    if (selected < ITEM_FORGET) return true;
-    if (selected == ITEM_FORGET) {
-        if (!w->saved_ssid[0] && !w->active_ssid[0]) shell_notify("No saved network");
-        else confirming = true;
-    } else if (selected == ITEM_SCAN) {
-        scan();
-    } else if (scan_pending) {
-        shell_notify("Scan in progress");
-    } else {
-        join_network((size_t)(selected - ACTION_COUNT));
+    if (selected == ITEM_FORGET) { confirming = true; confirm_selected = 2; }
+    else if (selected == ITEM_SCAN) scan();
+    else if (selected >= FIRST_NETWORK) {
+        if (scan_pending) shell_notify("Scan in progress");
+        else join_network((size_t)(selected - FIRST_NETWORK));
     }
     return true;
 }
 
-static void draw_forget(void)
-{
-    const wifi_snapshot_t *w = shell_wifi();
-    ui_text_center(32, COLOR_TEXT, 1, "Forget saved network?");
-    char name[24];
-    snprintf(name, sizeof(name), "%.22s", w->saved_ssid[0] ? w->saved_ssid : w->active_ssid);
-    ui_text_center(50, COLOR_ACCENT, 1, name);
-    ui_text_center(70, COLOR_MUTED, 1, "Its password is erased");
-    ui_text_center(82, COLOR_MUTED, 1, "and auto-connect stops.");
-    ui_divider(100);
-    display_text(28, 108, COLOR_DANGER, 1, "A Forget");
-    display_text(90, 108, COLOR_TEXT, 1, "B Cancel");
-}
-
 static void draw(void)
 {
-    if (confirming) { draw_forget(); return; }
-    const wifi_snapshot_t *w = shell_wifi();
-    static tm_option options[WIFI_MAX_NETWORKS + ACTION_COUNT];
-    static char values[WIFI_MAX_NETWORKS][24];
-    bool active = online(w) || w->policy.state == NET_CONNECTING || w->policy.state == NET_DHCP;
-    const char *ssid = active ? w->active_ssid : w->saved_ssid;
-    options[ITEM_STATUS] = (tm_option){.text="Status", .kind=TM_OPTION_TEXT,
-                                     .content=wifi_policy_note(&w->policy), .mark=' '};
-    options[ITEM_IP] = (tm_option){.text="IP", .kind=TM_OPTION_TEXT,
-                                 .content=online(w) && w->ip[0] ? w->ip : "--", .mark=' '};
-    options[ITEM_NETWORK] = (tm_option){.text=active ? "Wi-Fi" : "Saved", .kind=TM_OPTION_TEXT,
-                                      .content=ssid[0] ? ssid : "(none)", .mark=' '};
-    options[ITEM_FORGET] = (tm_option){.text="Forget", .mark='!'};
-    const char *status = scan_pending ? (w->policy.scan_requested ? "Queued" : "Scanning...")
-        : !scanned ? "" : network_count ? "" : "No networks";
-    options[ITEM_SCAN] = (tm_option){.text="Scan", .kind=TM_OPTION_TEXT, .content=status};
-    for (size_t i = 0; i < network_count; i++) {
-        const wifi_network_t *ap = &networks[i];
-        const char *state = !ap->personal ? "N/A" : online(w) && !strcmp(w->active_ssid, ap->ssid) ? "On" : "";
-        snprintf(values[i], sizeof(values[i]), "%s %ddBm", state, ap->rssi);
-        options[i + ACTION_COUNT] = (tm_option){.text=ap->ssid, .kind=TM_OPTION_TEXT,
-                                               .content=values[i], .mark=ap->secured ? '*' : ' '};
+    if (confirming) {
+        static tm_option confirm[] = {
+            {.text="Forget saved network?", .mark=' '},
+            {.text="", .mark=' '},
+            {.text="Forget", .mark='!'},
+            {.text="Cancel", .mark='>'},
+        };
+        confirm[1].text = shell_wifi()->saved_ssid;
+        ui_menu(UI_LIST_Y, LCD_HEIGHT - UI_LIST_Y, 4, confirm_selected, confirm);
+        return;
     }
-    ui_menu(UI_LIST_Y, LCD_HEIGHT - UI_LIST_Y, ACTION_COUNT + network_count, selected, options);
+    int index = build_menu();
+    ui_menu(UI_LIST_Y, LCD_HEIGHT - UI_LIST_Y, row_count, index, options);
 }
 
 const app_t wifi_app = {.title="Wi-Fi", .enter=enter, .tick=tick, .input=input, .draw=draw};
