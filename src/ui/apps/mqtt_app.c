@@ -4,13 +4,12 @@
 #include "ui/app.h"
 #include "ui/theme.h"
 #include "ui/widgets.h"
-#include "hal/display.h"
 #include "services/mqtt_service.h"
 
 #define BUSY "MQTT busy, try again"
 
 typedef enum { SETUP_HOST, SETUP_PORT, SETUP_USER, SETUP_PASSWORD, SETUP_CONNECT, SETUP_COUNT } setup_item_t;
-typedef enum { SESSION_TOPIC, SESSION_MESSAGE, SESSION_PUBLISH, SESSION_DISCONNECT, SESSION_COUNT } session_item_t;
+typedef enum { SESSION_BROKER, SESSION_TOPIC, SESSION_MESSAGE, SESSION_PUBLISH, SESSION_DISCONNECT, SESSION_COUNT } session_item_t;
 
 static mqtt_settings_t form;
 static mqtt_snapshot_t mqtt;
@@ -52,9 +51,9 @@ static void set_port(const char *value)
 
 static void toggle_connection(void)
 {
-    if (mqtt.running) shell_notify(mqtt_service_disconnect() ? "Disconnecting..." : BUSY);
+    if (mqtt.running) { if (!mqtt_service_disconnect()) shell_notify(BUSY); }
     else if (shell_wifi()->policy.state != NET_ONLINE) shell_notify("Connect Wi-Fi first");
-    else shell_notify(mqtt_service_connect(&form) ? "Connecting..." : BUSY);
+    else if (!mqtt_service_connect(&form)) shell_notify(BUSY);
 }
 
 static void setup_action(int item)
@@ -77,12 +76,13 @@ static void setup_action(int item)
 static void session_action(int item)
 {
     switch (item) {
+    case SESSION_BROKER: break;
     case SESSION_TOPIC: shell_edit("Topic", form.topic, sizeof(form.topic) - 1, false, set_topic); break;
     case SESSION_MESSAGE:
         shell_edit("Message", form.message, sizeof(form.message) - 1, false, set_message);
         break;
     case SESSION_PUBLISH:
-        shell_notify(mqtt_service_publish(form.topic, form.message) ? "Publishing..." : BUSY);
+        if (!mqtt_service_publish(form.topic, form.message)) shell_notify(BUSY);
         break;
     case SESSION_DISCONNECT: toggle_connection(); break;
     }
@@ -94,7 +94,7 @@ static void enter(void)
 {
     mqtt_service_snapshot(&mqtt);
     session_view = mqtt.connected;
-    selected = 0;
+    selected = session_view ? SESSION_TOPIC : SETUP_HOST;
 }
 
 static void tick(uint32_t now)
@@ -103,7 +103,7 @@ static void tick(uint32_t now)
     mqtt_service_snapshot(&mqtt);
     if (mqtt.connected != session_view) {
         session_view = mqtt.connected;
-        selected = 0;
+        selected = session_view ? SESSION_TOPIC : SETUP_HOST;
     }
 }
 
@@ -128,14 +128,14 @@ static bool input(shell_key_t key)
 static bool back_long(void)
 {
     if (!mqtt.running) return false;
-    shell_notify(mqtt_service_disconnect() ? "Disconnecting..." : BUSY);
+    if (!mqtt_service_disconnect()) shell_notify(BUSY);
     return true;
 }
 
-static void draw_options(int y)
+static void draw(void)
 {
     static tm_option setup[SETUP_COUNT], session[SESSION_COUNT];
-    static char port[6];
+    static char port[6], broker[80];
     snprintf(port, sizeof(port), "%u", form.port);
     setup[SETUP_HOST] = (tm_option){.text = "Broker", .kind = TM_OPTION_TEXT, .content = form.host};
     setup[SETUP_PORT] = (tm_option){.text = "Port", .kind = TM_OPTION_TEXT, .content = port};
@@ -143,30 +143,21 @@ static void draw_options(int y)
                                   .content = form.username[0] ? form.username : "(none)"};
     setup[SETUP_PASSWORD] = (tm_option){.text = "Pass", .kind = TM_OPTION_TEXT,
                                       .content = form.password[0] ? "********" : "(none)"};
-    setup[SETUP_CONNECT] = (tm_option){.text = mqtt.running ? "Cancel" : "Connect"};
+    const char *connection_note = mqtt.note[0] && strcmp(mqtt.note, "Disconnected") && strcmp(mqtt.note, "Connected")
+        ? mqtt.note : "";
+    setup[SETUP_CONNECT] = (tm_option){.text = mqtt.running ? "Cancel" : "Connect",
+                                      .kind = TM_OPTION_TEXT, .content = connection_note};
+    snprintf(broker, sizeof(broker), "%s:%u", form.host, form.port);
+    session[SESSION_BROKER] = (tm_option){.text = broker, .mark = '+'};
     session[SESSION_TOPIC] = (tm_option){.text = "Topic", .kind = TM_OPTION_TEXT, .content = form.topic};
     session[SESSION_MESSAGE] = (tm_option){.text = "Message", .kind = TM_OPTION_TEXT, .content = form.message};
-    session[SESSION_PUBLISH] = (tm_option){.text = "Publish"};
+    const char *publish_note = !strcmp(mqtt.note, "Publish acknowledged") ? "ACK received"
+        : !strcmp(mqtt.note, "Waiting for publish ACK") ? "Waiting for ACK"
+        : strcmp(mqtt.note, "Connected") ? mqtt.note : "";
+    session[SESSION_PUBLISH] = (tm_option){.text = "Publish", .kind = TM_OPTION_TEXT, .content = publish_note};
     session[SESSION_DISCONNECT] = (tm_option){.text = "Disconnect"};
-    ui_menu(y, LCD_HEIGHT - y, session_view ? SESSION_COUNT : SETUP_COUNT,
+    ui_menu(UI_LIST_Y, LCD_HEIGHT - UI_LIST_Y, session_view ? SESSION_COUNT : SETUP_COUNT,
             selected, session_view ? session : setup);
-}
-
-static void draw(void)
-{
-    uint16_t dot = mqtt.connected ? COLOR_SUCCESS : mqtt.running ? COLOR_WARNING : COLOR_MUTED;
-    ui_status_line(UI_CONTENT_Y, dot, mqtt.note);
-    if (session_view) {
-        char broker[80];
-        snprintf(broker, sizeof(broker), "%s:%u", form.host, form.port);
-        display_text_fit(UI_MARGIN + 9, UI_CONTENT_Y + 12, LCD_WIDTH - UI_MARGIN * 2 - 9,
-                         COLOR_MUTED, 1, broker);
-        ui_divider(41);
-        draw_options(44);
-    } else {
-        ui_divider(30);
-        draw_options(33);
-    }
 }
 
 static const char *badge(void)

@@ -59,7 +59,7 @@ Wi-Fi 由一个 FreeRTOS 任务独占管理，UI 只提交命令并读取加锁�
 
 先连接 Wi-Fi，再打开 MQTT。默认 broker.emqx.io:1883，Topic 为 test，Message 为 hi。服务器、端口、用户名、密码、Topic 和 Message 通过单个配置 blob 保存，兼容读取旧表单字段；写入失败会在页面提示。
 
-连接与断开在独立任务执行，使用 Arduino-ESP32 自带 SDK 的 C MQTT 客户端处理协议、keepalive 和断线恢复。发布采用 QoS 1，页面在收到 PUBACK 后显示 `Publish acknowledged`；命令队列和 outbox 有容量上限。Topic 不支持通配符。本页面使用 TCP，没有 TLS。Wi-Fi 与 MQTT 密码均掩码显示。
+连接与断开在独立任务执行，使用 Arduino-ESP32 自带 SDK 的 C MQTT 客户端处理协议、keepalive 和断线恢复。发布采用 QoS 1，Publish 菜单行在等待 PUBACK 时显示 `Waiting for ACK`，确认后显示 `ACK received`；命令队列和 outbox 有容量上限。Topic 不支持通配符。本页面使用 TCP，没有 TLS。Wi-Fi 与 MQTT 密码均掩码显示。MQTT 内容区全部使用菜单渲染：连接进度和错误显示在 Connect / Cancel 行，已连接时以 broker 地址和 `+` 标记显示会话，发布状态显示在 Publish 行，不再单独绘制顶部状态区和分割线。
 
 设备取得 IP 后通过 NTP 校时，时区 UTC+8；同步前状态栏不显示时间，断网后继续计时。
 

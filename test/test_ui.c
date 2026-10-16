@@ -5,6 +5,7 @@
 #include "ui/shell.h"
 #include "ui/app.h"
 #include "ui/appearance.h"
+#include "services/mqtt_service.h"
 #include "nvs.h"
 #include "ui/widgets.h"
 #include "ui/theme.h"
@@ -38,7 +39,26 @@ static bool pending_long;
 static int entered, left, committed, about_entered;
 static char result[129];
 static wifi_snapshot_t service_wifi;
-static unsigned scans;
+static unsigned scans, mqtt_connects, mqtt_publishes;
+static mqtt_snapshot_t service_mqtt;
+void mqtt_service_snapshot(mqtt_snapshot_t *out) { *out=service_mqtt; }
+esp_err_t mqtt_settings_load(mqtt_settings_t *settings) {
+    *settings=(mqtt_settings_t){.host="broker.example.com", .port=1883, .topic="test", .message="hello"};
+    return ESP_OK;
+}
+bool mqtt_settings_valid(const mqtt_settings_t *settings) { return settings->host[0] && settings->port; }
+esp_err_t mqtt_settings_save(const mqtt_settings_t *settings) { (void)settings; return ESP_OK; }
+bool mqtt_service_connect(const mqtt_settings_t *settings) {
+    assert(settings->port==1883); mqtt_connects++;
+    service_mqtt=(mqtt_snapshot_t){.connected=true,.running=true,.note="Connected"}; return true;
+}
+bool mqtt_service_disconnect(void) {
+    service_mqtt=(mqtt_snapshot_t){.note="Disconnected"}; return true;
+}
+bool mqtt_service_publish(const char *topic,const char *message) {
+    assert(!strcmp(topic,"test") && !strcmp(message,"hello")); mqtt_publishes++;
+    snprintf(service_mqtt.note,sizeof(service_mqtt.note),"Publish acknowledged"); return true;
+}
 static const char *output_dir;
 esp_err_t st7735_init(void) { return ESP_OK; }
 void st7735_write_rows(int y, int rows, const uint16_t *pixels) {
@@ -67,7 +87,6 @@ static void empty(void) {}
 const app_t light_app = {.title="Light", .enter=enter, .leave=leave, .draw=empty};
 APP(thermometer_app,"Temp"); APP(sound_app,"Sound");
 APP(morse_app,"Morse"); APP(games_app,"Games"); APP(buttons_app,"Buttons");
-APP(mqtt_app,"MQTT");
 static void enter_about(void) { about_entered++; }
 const app_t about_app = {.title="About", .enter=enter_about, .draw=empty};
 static void frame(void) { now += 10; shell_tick(); }
@@ -146,7 +165,16 @@ int main(int argc, char **argv) {
     service_wifi.count=2; service_wifi.policy.scanning=false; service_wifi.scan_revision++;
     settle(); snapshot("wifi-results");
     key(KEY_B,false); assert(left==2); /* Wi-Fi -> home */
-    key(KEY_RIGHT,false); key(KEY_A,false); /* Home -> Appearance */
+    key(KEY_LEFT,false); key(KEY_A,false); /* Home -> MQTT */
+    snapshot("mqtt-setup");
+    for(int i=0;i<4;i++) key(KEY_DOWN,false);
+    key(KEY_A,false); assert(mqtt_connects==1);
+    snapshot("mqtt-session");
+    key(KEY_DOWN,false); key(KEY_DOWN,false); key(KEY_A,false);
+    assert(mqtt_publishes==1); snapshot("mqtt-ack");
+    key(KEY_DOWN,false); key(KEY_A,false); assert(!service_mqtt.connected);
+    key(KEY_B,false); key(KEY_RIGHT,false); key(KEY_RIGHT,false);
+    key(KEY_A,false); /* Home -> Appearance */
     snapshot("appearance");
     key(KEY_DOWN,false); key(KEY_A,false); /* Animate off */
     assert(!appearance_params()->style.animate && stored_size);
