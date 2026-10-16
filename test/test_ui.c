@@ -135,10 +135,9 @@ int main(int argc, char **argv) {
     for (int i=0;i<12;i++) options[i]=(tm_option){.text="Network",.kind=TM_OPTION_INT,.val=i};
     ui_menu(16,112,12,11,options);
     ui_menu(16,112,1,0,options);
-    /* About is last; Settings immediately precedes it. Wi-Fi is nested in Settings. */
+    /* About is last; Settings and Wi-Fi are standalone entries immediately before it. */
     key(KEY_LEFT,false); key(KEY_A,false); assert(about_entered==1);
-    key(KEY_B,false); key(KEY_LEFT,false); key(KEY_A,false);
-    key(KEY_DOWN,false); key(KEY_A,false); /* Settings -> Wi-Fi */
+    key(KEY_B,false); key(KEY_LEFT,false); key(KEY_LEFT,false); key(KEY_A,false); /* Home -> Wi-Fi */
     assert(entered==2 && scans==0);
     snapshot("wifi-overview");
     key(KEY_DOWN,false); key(KEY_A,false); assert(scans==1);
@@ -146,7 +145,8 @@ int main(int argc, char **argv) {
     service_wifi.networks[1]=(wifi_network_t){.ssid="Guest", .rssi=-67, .personal=true};
     service_wifi.count=2; service_wifi.policy.scanning=false; service_wifi.scan_revision++;
     settle(); snapshot("wifi-results");
-    key(KEY_B,false); assert(left==2); /* Wi-Fi -> Settings, keeping the selected row */
+    key(KEY_B,false); assert(left==2); /* Wi-Fi -> home */
+    key(KEY_RIGHT,false); key(KEY_A,false); /* Home -> Settings */
     key(KEY_DOWN,false); key(KEY_A,false); /* Settings -> Appearance */
     snapshot("appearance");
     key(KEY_DOWN,false); key(KEY_A,false); /* Animate off */
@@ -190,7 +190,7 @@ int main(int argc, char **argv) {
     assert(!memcmp(&test_context.params,appearance_params(),sizeof(test_context.params)));
     /* Classic/default presets and failed writes retain usable live settings. */
     settings_app.enter();
-    settings_app.input(KEY_DOWN); settings_app.input(KEY_DOWN); settings_app.draw();
+    settings_app.input(KEY_DOWN); settings_app.draw();
     for(int i=0;i<150;i++) { now+=10; settings_app.draw(); }
     settings_app.input(KEY_A); settings_app.draw();
     for(int i=0;i<150;i++) { now+=10; settings_app.draw(); }

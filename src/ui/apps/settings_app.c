@@ -20,7 +20,7 @@ enum {
     LOOP, DIM, MOTION, CLASSIC, DEFAULT,
 };
 static tm_option root[] = {
-    {.text = "[ Settings ]"}, {.text = "Wi-Fi", .kind = TM_OPTION_TEXT},
+    {.text = "[ Settings ]"},
     {.text = "Appearance", .mark = '>'},
 };
 static tm_option options[] = {
@@ -136,8 +136,7 @@ static bool root_event(const tm_page *page, tm_msg msg)
 {
     if (msg != TM_MSG_CLICK) return false;
     switch (tm_menu_selected(page)->order) {
-    case 1: shell_open_app(&wifi_app); break;
-    case 2: tm_jump_to_page(&settings, &appearance); break;
+    case 1: tm_jump_to_page(&settings, &appearance); break;
     }
     return false;
 }
@@ -169,9 +168,6 @@ static void draw(void)
 {
     uint32_t now = hardware_millis(), elapsed = now - last;
     last = now;
-    const wifi_snapshot_t *wifi = shell_wifi();
-    root[1].content = wifi->policy.state == NET_ONLINE ? "On" :
-        wifi->policy.state == NET_FAILED ? "Error" : wifi->policy.state == NET_IDLE ? "Off" : "...";
     tm_ui_invalidate(&ui);
     tm_ui_proc(&ui, elapsed > 1000 ? 1000 : elapsed);
     ui_bitmap(&ui.fb, UI_STATUS_H);
