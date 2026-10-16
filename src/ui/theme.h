@@ -4,10 +4,10 @@
 
 #define RGB565(r, g, b) ((uint16_t)((((r) & 0xf8) << 8) | (((g) & 0xfc) << 3) | ((b) >> 3)))
 
-#define COLOR_BG        RGB565(10, 12, 16)
+#define COLOR_BG        RGB565(16, 20, 28)
 #define COLOR_SURFACE   RGB565(28, 34, 44)
 #define COLOR_DIVIDER   RGB565(52, 60, 72)
-#define COLOR_TEXT      RGB565(236, 240, 244)
+#define COLOR_TEXT      RGB565(230, 240, 255)
 #define COLOR_MUTED     RGB565(132, 142, 156)
 #define COLOR_ACCENT    RGB565(72, 200, 176)
 #define COLOR_ON_ACCENT RGB565(8, 28, 24)

@@ -171,41 +171,31 @@ static void draw_header(void)
     ui_divider(MANAGE_LIST_Y - 4);
 }
 
-static void draw_network_row(int index, const ui_row_t *row, void *ctx)
+static void draw_networks(void)
 {
-    const wifi_snapshot_t *w = ctx;
-    if ((size_t)index == w->count) {
-        ui_row_label(row, row->fg, "Manage networks");
-        ui_row_chevron(row);
-        return;
+    const wifi_snapshot_t *w = shell_wifi();
+    static tm_option options[WIFI_MAX_NETWORKS + 1];
+    static char values[WIFI_MAX_NETWORKS][24];
+    for (size_t i = 0; i < w->count; i++) {
+        const wifi_network_t *ap = &w->networks[i];
+        bool active = !strcmp(w->active_ssid, ap->ssid);
+        const char *state = !ap->personal ? "N/A" : active && online(w) ? "On"
+            : active && w->policy.state == NET_FAILED ? "!"
+            : active && w->policy.state != NET_IDLE ? "..." : "";
+        snprintf(values[i], sizeof(values[i]), "%s %ddBm", state, ap->rssi);
+        options[i] = (tm_option){.text = ap->ssid, .kind = TM_OPTION_TEXT,
+                                  .content = values[i], .mark = ap->secured ? '*' : ' '};
     }
-    const wifi_network_t *ap = &w->networks[index];
-    bool active = !strcmp(w->active_ssid, ap->ssid);
-    bool connected = active && online(w);
-    uint16_t name_color = !ap->personal ? row->muted : connected && !row->selected ? COLOR_ACCENT : row->fg;
-    int x = row->x + 6, y = row->y + 4, right = row->x + row->w - 17;
-
-    if (ap->secured) ui_lock_icon(x, y, row->muted);
-    /* The network being used carries its connection state. */
-    if (active && w->policy.state != NET_IDLE) {
-        const char *mark = connected ? NULL : w->policy.state == NET_FAILED ? "!" : "...";
-        uint16_t color = row->selected ? row->fg : connected ? COLOR_ACCENT
-                         : w->policy.state == NET_FAILED ? COLOR_DANGER : COLOR_WARNING;
-        int width = mark ? display_text_width(mark, 1) : 5;
-        right -= width + 7;
-        if (mark) display_text(right + 4, y, color, 1, mark);
-        else display_glyph(right + 4, y, color, 1, DISPLAY_GLYPH_CHECK);
-    }
-    display_text_fit(x + 10, y, right - x - 12, name_color, 1, ap->ssid);
-    ui_signal_icon(row->x + row->w - 16, row->y + 3, ui_rssi_bars(ap->rssi),
-                   row->fg, row->selected ? COLOR_ACCENT : COLOR_DIVIDER);
+    options[w->count] = (tm_option){.text = "Manage networks", .mark = '>'};
+    ui_menu(UI_LIST_Y, LCD_HEIGHT - UI_LIST_Y, w->count + 1, selected, options);
 }
 
-static void draw_manage_row(int index, const ui_row_t *row, void *ctx)
+static void draw_manage(void)
 {
-    (void)ctx;
-    uint16_t color = index == MANAGE_FORGET && !row->selected ? COLOR_DANGER : row->fg;
-    ui_row_label(row, color, manage_labels[index]);
+    static tm_option options[MANAGE_COUNT];
+    for (int i = 0; i < MANAGE_COUNT; i++)
+        options[i] = (tm_option){.text = manage_labels[i], .mark = i == MANAGE_FORGET ? '!' : ' '};
+    ui_menu(MANAGE_LIST_Y, LCD_HEIGHT - MANAGE_LIST_Y, MANAGE_COUNT, selected, options);
 }
 
 static void draw_forget(void)
@@ -230,10 +220,10 @@ static void draw(void)
     if (page == PAGE_FORGET) { draw_forget(); return; }
     if (page == PAGE_MANAGE) {
         draw_header();
-        ui_list(MANAGE_LIST_Y, MANAGE_COUNT, MANAGE_COUNT, selected, draw_manage_row, NULL);
+        draw_manage();
         return;
     }
-    ui_list(UI_LIST_Y, UI_LIST_ROWS, (int)w->count + 1, selected, draw_network_row, (void *)w);
+    draw_networks();
     if (!w->count)
         ui_text_center(UI_LIST_Y + UI_ROW_H + 12, COLOR_MUTED, 1,
                        w->policy.scanning || w->policy.scan_requested ? "Searching..." : "No networks found");

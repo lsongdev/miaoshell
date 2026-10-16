@@ -3,7 +3,7 @@
 #include "theme.h"
 #include "hal/display.h"
 
-#define TEXT_PAD 4   /* Vertical offset of text inside a UI_ROW_H row. */
+#include "hal/hardware.h"
 
 void ui_status_bar(const char *title, const char *clock, int signal_bars)
 {
@@ -32,44 +32,54 @@ void ui_toast(const char *message)
     display_text_fit(7, y + 3, LCD_WIDTH - 10, COLOR_TEXT, 1, message);
 }
 
-static void scrollbar(int x, int y, int h, int first, int visible, int count)
+static void flush_composited(const tm_fb *fb, int16_t first, int16_t end, void *user)
 {
-    int thumb = h * visible / count;
-    if (thumb < 6) thumb = 6;
-    int offset = (h - thumb) * first / (count - visible);
-    display_fill_rect(x, y, 2, h, COLOR_SURFACE);
-    display_fill_rect(x, y + offset, 2, thumb, COLOR_MUTED);
+    /* The shell composites the cached bitmap with status, app content and toast. */
+    (void)fb; (void)first; (void)end; (void)user;
 }
 
-void ui_list(int y, int rows, int count, int selected, ui_row_fn draw_row, void *ctx)
+void ui_context_init(tm_ui *ui, uint8_t *buffer, int height)
 {
-    int first = selected >= rows ? selected - rows + 1 : 0;
-    bool scrolls = count > rows;
-    int width = LCD_WIDTH - 4 - (scrolls ? 4 : 0);
-    for (int i = first; i < count && i < first + rows; i++) {
-        ui_row_t row = {.x = 2, .y = y + (i - first) * UI_ROW_H, .w = width, .selected = i == selected};
-        row.fg = row.selected ? COLOR_ON_ACCENT : COLOR_TEXT;
-        row.muted = row.selected ? COLOR_ON_ACCENT : COLOR_MUTED;
-        if (row.selected) display_fill_rect(row.x, row.y, row.w, UI_ROW_H - 1, COLOR_ACCENT);
-        draw_row(i, &row, ctx);
+    tm_ui_init(ui, buffer, LCD_WIDTH, height, flush_composited, NULL);
+    /* Match examples/xiaomiao: animated default preset and LCD palette. */
+}
+
+void ui_bitmap(const tm_fb *fb, int y)
+{
+    uint16_t pixels[LCD_WIDTH * 8];
+    for (int row = 0; row < fb->h; row += 8) {
+        int n = fb->h - row < 8 ? fb->h - row : 8;
+        tm_fb_expand16(fb, row, n, 1, COLOR_TEXT, COLOR_BG, pixels);
+        display_blit(y + row, n, pixels);
     }
-    if (scrolls) scrollbar(LCD_WIDTH - 4, y, rows * UI_ROW_H - 1, first, rows, count);
 }
 
-void ui_row_label(const ui_row_t *row, uint16_t color, const char *label)
+void ui_menu(int y, int height, int count, int selected, tm_option *options)
 {
-    display_text_fit(row->x + 6, row->y + TEXT_PAD, row->w - 12, color, 1, label);
-}
-
-void ui_row_value(const ui_row_t *row, uint16_t color, const char *value)
-{
-    int x = row->x + row->w - 6 - display_text_width(value, 1);
-    display_text(x, row->y + TEXT_PAD, color, 1, value);
-}
-
-void ui_row_chevron(const ui_row_t *row)
-{
-    display_text(row->x + row->w - 11, row->y + TEXT_PAD, row->muted, 1, ">");
+    static uint8_t buffer[LCD_WIDTH * ((LCD_HEIGHT + 7) / 8)];
+    static tm_ui ui;
+    static tm_list_page list;
+    static tm_option *previous;
+    static int previous_height, previous_count;
+    static uint32_t last;
+    uint32_t now = hardware_millis();
+    if (count <= 0 || count > 255 || height <= 0 || height > LCD_HEIGHT - y) return;
+    for (int i = 0; i < count; i++) options[i].order = i;
+    if (previous != options || previous_height != height || previous_count != count) {
+        ui_context_init(&ui, buffer, height);
+        tm_list_page_init(&list, &ui, count, options, TM_LIST_NORMAL, NULL);
+        list.page.methods->in_para_init(&list);
+        previous = options;
+        previous_height = height;
+        previous_count = count;
+        last = now;
+    }
+    if (list.select_item != selected) tm_list_page_select(&list, selected);
+    /* Values can change without input (network state, scores, playback). */
+    tm_ui_invalidate(&ui);
+    tm_ui_proc(&ui, now - last > UINT16_MAX ? UINT16_MAX : now - last);
+    last = now;
+    ui_bitmap(&ui.fb, y);
 }
 
 void ui_status_line(int y, uint16_t dot, const char *text)

@@ -107,6 +107,14 @@ int display_printf(int x, int y, uint16_t color, int scale, const char *format, 
     return display_text(x, y, color, scale, text);
 }
 
+void display_blit(int y, int rows, const uint16_t *pixels)
+{
+    for (int row = 0; row < rows; row++)
+        if (y + row >= 0 && y + row < LCD_HEIGHT)
+            for (int x = 0; x < LCD_WIDTH; x++)
+                frame[(y + row) * LCD_WIDTH + x] = to_panel(pixels[row * LCD_WIDTH + x]);
+}
+
 void display_flush(void)
 {
     int first = -1, last = -1;

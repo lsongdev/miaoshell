@@ -5,11 +5,12 @@
 #include "input.h"
 #include "theme.h"
 #include "widgets.h"
+#include "icons.h"
 #include "firmware.h"
 #include "hal/display.h"
 #include "hal/hardware.h"
 
-#define FRAME_INTERVAL_MS 33
+#define FRAME_INTERVAL_MS 10
 #define NOTIFY_DURATION_MS 3000
 
 static const app_t *const apps[] = {
@@ -19,9 +20,13 @@ static const app_t *const apps[] = {
 #define APP_COUNT ((int)(sizeof(apps) / sizeof(apps[0])))
 
 static const app_t *active;
-static int home_selected;
+static tm_ui home_ui;
+static tm_menu_page home;
+static tm_option home_options[APP_COUNT];
+static uint8_t home_buffer[LCD_WIDTH * ((LCD_HEIGHT - UI_STATUS_H + 7) / 8)];
+static uint32_t last_home, last_editor;
 static wifi_snapshot_t wifi;
-static back_state_t back;
+
 static uint32_t last_frame;
 
 static struct {
@@ -30,9 +35,12 @@ static struct {
 } notice;
 
 static struct {
-    bool open, secret;
-    char title[28];
-    keyboard_t keyboard;
+    bool open;
+    char title[28], value[129], draft[129];
+    uint8_t buffer[LCD_WIDTH * ((LCD_HEIGHT - UI_STATUS_H + 7) / 8)];
+    tm_ui ui;
+    tm_list_page background;
+    tm_text_input_popup popup;
     shell_edit_done_t done;
 } editor;
 
@@ -53,8 +61,23 @@ void shell_edit(const char *title, const char *initial, size_t limit, bool secre
                 shell_edit_done_t done)
 {
     snprintf(editor.title, sizeof(editor.title), "%s", title);
-    keyboard_begin(&editor.keyboard, initial, limit);
-    editor.secret = secret;
+    if (limit > sizeof(editor.value) - 1) limit = sizeof(editor.value) - 1;
+    snprintf(editor.value, limit + 1, "%s", initial);
+    ui_context_init(&editor.ui, editor.buffer, LCD_HEIGHT - UI_STATUS_H);
+    static tm_option background[] = {{.text = "", .mark = ' '}};
+    tm_list_page_init(&editor.background, &editor.ui, 1, background, TM_LIST_NORMAL, NULL);
+    editor.background.page.methods->in_para_init(&editor.background);
+    static const char charset[] =
+        "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 "
+        "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~";
+    if (!tm_text_input_popup_init(&editor.popup, &editor.ui, editor.title,
+                                editor.value, editor.draft, limit + 1, charset, NULL)) {
+        shell_notify("Text cannot be edited");
+        return;
+    }
+    editor.popup.secret = secret;
+    tm_jump_to_page(&editor.background, &editor.popup);
+    last_editor = hardware_millis();
     editor.done = done;
     editor.open = true;
 }
@@ -78,23 +101,28 @@ static void go_home(void)
     notice.text[0] = 0;
 }
 
+static const tm_msg key_messages[KEY_NONE] = {
+    TM_MSG_UP, TM_MSG_DOWN, TM_MSG_LEFT, TM_MSG_RIGHT, TM_MSG_CLICK, TM_MSG_RETURN,
+};
+
 static void editor_input(shell_key_t key)
 {
-    edit_result_t result = keyboard_input(&editor.keyboard, key);
-    if (result == EDITING) return;
-    editor.open = false;
-    if (result != ACCEPTED || !editor.done) return;
-    /* The callback may start another edit, which reuses the keyboard buffer. */
-    char value[sizeof(editor.keyboard.text)];
-    memcpy(value, editor.keyboard.text, sizeof(value));
-    editor.done(value);
+    if (key < KEY_NONE && editor.popup.result == TM_TEXT_INPUT_EDITING)
+        tm_ui_send(&editor.ui, key_messages[key]);
 }
 
 static void home_input(shell_key_t key)
 {
-    if (key == KEY_UP) home_selected = (home_selected + APP_COUNT - 1) % APP_COUNT;
-    if (key == KEY_DOWN) home_selected = (home_selected + 1) % APP_COUNT;
-    if (key == KEY_A || key == KEY_RIGHT) open_app(apps[home_selected]);
+    if (key < KEY_B) tm_ui_send(&home_ui, key_messages[key]);
+}
+
+static bool home_event(const tm_page *page, tm_msg msg)
+{
+    if (msg == TM_MSG_CLICK) {
+        const tm_option *option = tm_menu_selected(page);
+        if (option && option->order < APP_COUNT) open_app(apps[option->order]);
+    }
+    return false;
 }
 
 static void dispatch(shell_key_t key)
@@ -106,60 +134,28 @@ static void dispatch(shell_key_t key)
 
 /* ---- Drawing --------------------------------------------------------------- */
 
-static void draw_home_row(int index, const ui_row_t *row, void *ctx)
+static uint16_t elapsed(uint32_t *last)
 {
-    (void)ctx;
-    const app_t *app = apps[index];
-    ui_row_label(row, row->fg, app->title);
-    const char *badge = app->badge ? app->badge() : NULL;
-    if (badge) ui_row_value(row, row->muted, badge);
-    else ui_row_chevron(row);
+    uint32_t now = hardware_millis(), delta = now - *last;
+    *last = now;
+    return delta > 1000 ? 1000 : delta;
 }
 
 static void draw_home(void)
 {
-    ui_list(UI_LIST_Y, UI_LIST_ROWS, APP_COUNT, home_selected, draw_home_row, NULL);
+    tm_ui_proc(&home_ui, elapsed(&last_home));
+    ui_bitmap(&home_ui.fb, UI_STATUS_H);
+    const tm_option *option = tm_menu_selected(&home);
+    if (option && option->order < APP_COUNT && apps[option->order]->badge) {
+        const char *badge = apps[option->order]->badge();
+        if (badge) ui_text_center(LCD_HEIGHT - 12, COLOR_MUTED, 1, badge);
+    }
 }
-
-static const char *const keyboard_controls[] = {"", "Space", "Del", "OK", "Back"};
-static const char *const page_switch_labels[] = {"ABC", "#+=", "abc"};
 
 static void draw_editor(void)
 {
-    const keyboard_t *k = &editor.keyboard;
-    char count[12];
-    snprintf(count, sizeof(count), "%u/%u", (unsigned)k->length, (unsigned)k->limit);
-    int count_x = LCD_WIDTH - UI_MARGIN - display_text_width(count, 1);
-    display_text(count_x, 19, COLOR_MUTED, 1, count);
-    display_text_fit(UI_MARGIN, 19, count_x - UI_MARGIN - 6, COLOR_TEXT, 1, editor.title);
-
-    /* Input box shows the tail of the text so the cursor stays visible. */
-    display_rect(3, 29, LCD_WIDTH - 6, 14, COLOR_ACCENT);
-    char visible[25];
-    size_t n = k->length > 23 ? 23 : k->length;
-    if (editor.secret) memset(visible, '*', n);
-    else memcpy(visible, k->text + k->length - n, n);
-    visible[n] = 0;
-    int cursor = display_text(7, 32, COLOR_TEXT, 1, visible);
-    display_fill_rect(cursor, 31, 2, 10, COLOR_ACCENT);
-
-    const char *keys = keyboard_keys(k);
-    for (int r = 0; r < 4; r++) {
-        for (int c = 0; c < 10; c++) {
-            int x = c * 16, y = 47 + r * 15;
-            bool selected = k->row == r && k->column == c;
-            if (selected) display_fill_rect(x + 1, y, 14, 14, COLOR_ACCENT);
-            display_glyph(x + 6, y + 3, selected ? COLOR_ON_ACCENT : COLOR_TEXT, 1,
-                          (uint8_t)keys[r * 10 + c]);
-        }
-    }
-    for (int c = 0; c < 5; c++) {
-        const char *label = c == 0 ? page_switch_labels[k->page] : keyboard_controls[c];
-        bool selected = k->row == 4 && k->column == c;
-        uint16_t fg = selected ? COLOR_ON_ACCENT : c == 3 ? COLOR_ACCENT : COLOR_TEXT;
-        display_fill_rect(c * 32 + 1, 109, 30, 18, selected ? COLOR_ACCENT : COLOR_SURFACE);
-        display_text(c * 32 + 1 + (30 - display_text_width(label, 1)) / 2, 114, fg, 1, label);
-    }
+    tm_ui_proc(&editor.ui, elapsed(&last_editor));
+    ui_bitmap(&editor.ui.fb, UI_STATUS_H);
 }
 
 static void draw(void)
@@ -193,10 +189,25 @@ void shell_splash(void)
 
 void shell_init(void)
 {
+    ui_context_init(&home_ui, home_buffer, LCD_HEIGHT - UI_STATUS_H);
+    for (int i = 0; i < APP_COUNT; i++)
+        home_options[i] = (tm_option){.text = apps[i]->title, .icon = app_icons[i]};
+    tm_menu_page_init(&home, &home_ui, APP_COUNT, home_options, TM_MENU_TILE, home_event);
+    home.menu.page.methods->in_para_init(&home);
+    last_home = hardware_millis();
     for (int i = 0; i < APP_COUNT; i++)
         if (apps[i]->init) apps[i]->init();
     wifi_manager_snapshot(&wifi);
     draw();
+}
+
+static void on_input(shell_key_t key, bool long_press, void *user)
+{
+    bool *changed = user;
+    *changed = true;
+    if (long_press) {
+        if (active && (editor.open || !active->back_long || !active->back_long())) go_home();
+    } else dispatch(key);
 }
 
 void shell_tick(void)
@@ -205,21 +216,19 @@ void shell_tick(void)
     wifi_manager_snapshot(&wifi);
     clock_update(wifi.policy.state == NET_ONLINE);
     if (active && active->tick) active->tick(now);
-
-    /* B is handled on release (short) or after a hold (long); other keys on press. */
-    shell_key_t key = buttons_poll(now);
-    bool b_held = button_pressed(KEY_B);
-    back_event_t back_event = back_update(&back, b_held, now);
-    if (active && back_event == BACK_LONG) {
-        if (editor.open || !active->back_long || !active->back_long()) go_home();
-    } else if (active && back_event == BACK_SHORT) {
-        dispatch(KEY_B);
-    } else if (!b_held && key != KEY_B && key != KEY_NONE) {
-        dispatch(key);
-    }
-
-    bool input = key != KEY_NONE || back_event != BACK_NONE;
+    bool input = false;
+    buttons_poll(now, on_input, &input);
     if (!input && now - last_frame < FRAME_INTERVAL_MS) return;
     last_frame = now;
     draw();
+    if (editor.open && editor.popup.result != TM_TEXT_INPUT_EDITING &&
+        tm_ui_current_page(&editor.ui) == &editor.background.page) {
+        bool saved = editor.popup.result == TM_TEXT_INPUT_SAVED;
+        shell_edit_done_t done = editor.done;
+        char value[sizeof(editor.value)];
+        memcpy(value, editor.value, sizeof(value));
+        editor.open = false;
+        /* A completion may immediately open the next editor (SSID -> password). */
+        if (saved && done) done(value);
+    }
 }

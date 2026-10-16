@@ -11,11 +11,10 @@
 #include "esp_adc_cal.h"
 #include "esp_timer.h"
 #include "esp_sntp.h"
-#define DEBOUNCE_MS 12
 static const int pins[KEY_NONE]={
     [KEY_UP]=BUTTON_UP_PIN,[KEY_DOWN]=BUTTON_DOWN_PIN,[KEY_LEFT]=BUTTON_LEFT_PIN,
     [KEY_RIGHT]=BUTTON_RIGHT_PIN,[KEY_A]=BUTTON_A_PIN,[KEY_B]=BUTTON_B_PIN};
-static struct { bool raw, stable; uint32_t changed; } buttons[KEY_NONE];
+static input_t input;
 static esp_adc_cal_characteristics_t calibration;
 uint32_t hardware_millis(void) { return (uint32_t)(esp_timer_get_time()/1000); }
 esp_err_t hardware_init(void) {
@@ -23,8 +22,9 @@ esp_err_t hardware_init(void) {
         gpio_config_t cfg={.pin_bit_mask=1ULL<<pins[i],.mode=GPIO_MODE_INPUT,
             .pull_up_en=pins[i]<34 ? GPIO_PULLUP_ENABLE : GPIO_PULLUP_DISABLE};
         ESP_ERROR_CHECK(gpio_config(&cfg));
-        buttons[i].raw=buttons[i].stable=gpio_get_level(pins[i])==0;
     }
+    input_init(&input);
+    buttons_poll(hardware_millis(), NULL, NULL);
     ledc_timer_config_t timer={.speed_mode=LEDC_LOW_SPEED_MODE,.duty_resolution=LEDC_TIMER_8_BIT,
         .timer_num=LEDC_TIMER_0,.freq_hz=2000,.clk_cfg=LEDC_AUTO_CLK};
     ESP_ERROR_CHECK(ledc_timer_config(&timer));
@@ -37,18 +37,12 @@ esp_err_t hardware_init(void) {
     esp_adc_cal_characterize(ADC_UNIT_1,ADC_ATTEN_DB_12,ADC_WIDTH_BIT_12,1100,&calibration);
     setenv("TZ","CST-8",1); tzset(); return ESP_OK;
 }
-shell_key_t buttons_poll(uint32_t now) {
-    shell_key_t key=KEY_NONE;
-    for (int i=0;i<KEY_NONE;i++) {
-        bool raw=gpio_get_level(pins[i])==0;
-        if (raw!=buttons[i].raw) { buttons[i].raw=raw; buttons[i].changed=now; }
-        if (raw!=buttons[i].stable && now-buttons[i].changed>=DEBOUNCE_MS) {
-            buttons[i].stable=raw; if (raw && key==KEY_NONE) key=(shell_key_t)i;
-        }
-    }
-    return key;
+void buttons_poll(uint32_t now, input_handler_t handler, void *user) {
+    bool pressed[KEY_NONE];
+    for (int i=0;i<KEY_NONE;i++) pressed[i]=gpio_get_level(pins[i])==0;
+    input_update(&input,pressed,now,handler,user);
 }
-bool button_pressed(shell_key_t key) { return (unsigned)key<KEY_NONE && buttons[key].stable; }
+bool button_pressed(shell_key_t key) { return input_pressed(&input,key); }
 int button_pin(shell_key_t key) { return (unsigned)key<KEY_NONE ? pins[key] : -1; }
 void buzzer_play(int frequency) {
     ledc_set_freq(LEDC_LOW_SPEED_MODE,LEDC_TIMER_0,frequency);

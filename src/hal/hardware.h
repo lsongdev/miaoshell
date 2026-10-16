@@ -8,7 +8,7 @@ extern "C" {
 typedef struct { int raw, level; float volts, celsius; } sensor_reading_t;
 esp_err_t hardware_init(void);
 uint32_t hardware_millis(void);
-shell_key_t buttons_poll(uint32_t now);
+void buttons_poll(uint32_t now, input_handler_t handler, void *user);
 bool button_pressed(shell_key_t key);
 int button_pin(shell_key_t key);
 void buzzer_play(int frequency);

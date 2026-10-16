@@ -7,7 +7,10 @@ BUILD_DIR ?= .pio/host
 
 PORT_ARG = $(if $(strip $(PORT)),--upload-port "$(PORT)")
 MONITOR_PORT_ARG = $(if $(strip $(PORT)),--port "$(PORT)")
-TEST_SOURCES = test/test_logic.c src/services/wifi_policy.c src/services/morse.c src/games/snake.c src/games/twenty48.c src/ui/input.c
+TEST_SOURCES = test/test_logic.c src/services/wifi_policy.c src/services/morse.c src/games/snake.c src/games/twenty48.c src/ui/input.c ../tinybutton/src/tinybutton.c
+
+MENU_SOURCES = $(shell find ../tinymenu/src -name '*.c')
+UI_TEST_SOURCES = test/test_ui.c src/ui/shell.c src/ui/widgets.c src/hal/display.c $(MENU_SOURCES)
 
 .PHONY: all build flash monitor flash-monitor test clean help
 .DEFAULT_GOAL := help
@@ -25,10 +28,12 @@ monitor: ## Open the serial monitor
 
 flash-monitor: flash monitor ## Upload, then open the serial monitor
 
-test: ## Run host-side logic tests
+test: ## Run host logic and UI rendering tests
 	@mkdir -p "$(BUILD_DIR)"
-	$(CC) -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined $(TEST_SOURCES) -lm -o "$(BUILD_DIR)/logic-tests"
+	$(CC) -I../tinybutton/src -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined $(TEST_SOURCES) -lm -o "$(BUILD_DIR)/logic-tests"
 	"$(BUILD_DIR)/logic-tests"
+	$(CC) -std=gnu11 -Wall -Wextra -Werror -Wno-unused-parameter -fsanitize=address,undefined -Itest/host -Iinclude -Isrc -I../tinybutton/src -I../tinymenu/src $(UI_TEST_SOURCES) -lm -o "$(BUILD_DIR)/ui-tests"
+	"$(BUILD_DIR)/ui-tests" "$(BUILD_DIR)"
 
 clean: ## Remove build output
 	$(PIO) run -e "$(ENV)" -t clean

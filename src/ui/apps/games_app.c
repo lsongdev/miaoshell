@@ -211,18 +211,17 @@ static void draw_board(void)
 
 /* ---- Menu and app hooks ---------------------------------------------------- */
 
-static void draw_menu_row(int index, const ui_row_t *row, void *ctx)
+static void draw_menu(void)
 {
-    (void)ctx;
-    static const char *const names[GAME_COUNT] = {"Snake", "2048"};
-    char value[20];
-    ui_row_label(row, row->fg, names[index]);
-    if (best[index]) {
-        snprintf(value, sizeof(value), "Best %u", (unsigned)best[index]);
-        ui_row_value(row, row->muted, value);
-    } else {
-        ui_row_chevron(row);
+    static tm_option options[GAME_COUNT];
+    static char values[GAME_COUNT][20];
+    static const char *const names[] = {"Snake", "2048"};
+    for (int i = 0; i < GAME_COUNT; i++) {
+        snprintf(values[i], sizeof(values[i]), "Best %u", (unsigned)best[i]);
+        options[i] = (tm_option){.text = names[i], .kind = TM_OPTION_TEXT,
+                                  .content = values[i], .mark = ' '};
     }
+    ui_menu(UI_LIST_Y, GAME_COUNT * UI_ROW_H, GAME_COUNT, selected, options);
 }
 
 static void init(void)
@@ -283,7 +282,7 @@ static void draw(void)
     switch (page) {
     case PAGE_SNAKE: draw_snake(); break;
     case PAGE_2048: draw_board(); break;
-    default: ui_list(UI_LIST_Y, GAME_COUNT, GAME_COUNT, selected, draw_menu_row, NULL); break;
+    default: draw_menu(); break;
     }
 }
 

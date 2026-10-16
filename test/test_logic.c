@@ -214,26 +214,48 @@ static void sensor_math(void) {
     assert(isnan(sensor_heading(0,0)) && isnan(sensor_heading(NAN,1)));
     assert(sensor_heading(1,-1e-9f)<360);
 }
-static void keyboard_and_back(void) {
-    keyboard_t k; keyboard_begin(&k,"",3);
-    keyboard_input(&k,KEY_A); keyboard_input(&k,KEY_RIGHT); keyboard_input(&k,KEY_A);
-    keyboard_input(&k,KEY_RIGHT); keyboard_input(&k,KEY_A); keyboard_input(&k,KEY_A);
-    assert(!strcmp(k.text,"abc")); keyboard_input(&k,KEY_UP); keyboard_input(&k,KEY_A);
-    assert(!strcmp(k.text,"ab")); keyboard_input(&k,KEY_RIGHT);
-    assert(keyboard_input(&k,KEY_A)==ACCEPTED); assert(keyboard_input(&k,KEY_B)==CANCELLED);
-    keyboard_begin(&k,"abcdef",2); assert(!strcmp(k.text,"ab"));
-    keyboard_begin(&k,"",128); keyboard_input(&k,KEY_UP);
-    char all[95]={0};
-    for (int page=0;page<3;page++) {
-        for (int i=0;i<40;i++) all[(unsigned char)keyboard_keys(&k)[i]-32]=1;
-        keyboard_input(&k,KEY_A);
-    }
-    for (int c=33;c<=126;c++) assert(all[c-32]);
-    back_state_t b={0};
-    assert(back_update(&b,true,100)==BACK_NONE); assert(back_update(&b,false,200)==BACK_SHORT);
-    assert(back_update(&b,true,UINT32_MAX-399)==BACK_NONE);
-    assert(back_update(&b,true,400)==BACK_LONG); assert(back_update(&b,true,500)==BACK_NONE);
-    assert(back_update(&b,false,600)==BACK_NONE);
+static struct { shell_key_t key; bool hold; int count; } received;
+static void input_event(shell_key_t key, bool hold, void *user) {
+    (void)user;
+    received.key=key; received.hold=hold; received.count++;
+}
+static void input_buttons(void) {
+    input_t input; input_init(&input);
+    bool pressed[KEY_NONE]={0};
+    uint32_t now=UINT32_MAX-100;
+#define SAMPLE(t) input_update(&input,pressed,now+(uint32_t)(t),input_event,NULL)
+    SAMPLE(0);
+    pressed[KEY_A]=true; SAMPLE(1); SAMPLE(15);
+    assert(received.count==0);
+    pressed[KEY_A]=false; SAMPLE(16);
+    pressed[KEY_A]=true; SAMPLE(17); SAMPLE(32);
+    assert(received.count==1 && received.key==KEY_A && !received.hold);
+    assert(input_pressed(&input,KEY_A));
+    pressed[KEY_A]=false; SAMPLE(33); SAMPLE(48);
+    assert(received.count==1 && !input_pressed(&input,KEY_A));
+    pressed[KEY_B]=true; SAMPLE(50); SAMPLE(65);
+    assert(received.count==1);
+    pressed[KEY_B]=false; SAMPLE(80); SAMPLE(95);
+    assert(received.count==2 && received.key==KEY_B && !received.hold);
+    pressed[KEY_B]=true; SAMPLE(100); SAMPLE(115); SAMPLE(914);
+    assert(received.count==2);
+    SAMPLE(915);
+    assert(received.count==3 && received.key==KEY_B && received.hold);
+    pressed[KEY_A]=true; SAMPLE(920); SAMPLE(935);
+    assert(received.count==3);
+    pressed[KEY_B]=false; SAMPLE(940); SAMPLE(955);
+    assert(received.count==3);
+    input_init(&input); received.count=0;
+    SAMPLE(1000);
+    assert(input_pressed(&input,KEY_A) && received.count==0);
+    /* Same repeat timing as examples/xiaomiao; A never repeats. */
+    pressed[KEY_DOWN]=true; SAMPLE(1010); SAMPLE(1025);
+    assert(received.count==1 && received.key==KEY_DOWN);
+    SAMPLE(1424); assert(received.count==1);
+    SAMPLE(1425); assert(received.count==2 && !received.hold);
+    SAMPLE(1534); assert(received.count==2);
+    SAMPLE(1535); assert(received.count==3);
+#undef SAMPLE
 }
 static void morse_table(void) {
     const char *all="ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,?'!/()&:;=+-_\"$@";
@@ -337,7 +359,7 @@ static void t48_rules(void) {
 int main(void) {
     credentials(); scan_results(); scan_connection_race(); pause_and_switch(); retry_and_auth();
     timeouts_and_rollover(); switch_during_scan(); auth_budget_is_consecutive();
-    randomized_interleavings(); sensor_math(); keyboard_and_back();
+    randomized_interleavings(); sensor_math(); input_buttons();
     morse_table(); morse_keyer(); morse_player(); snake_rules(); t48_rules();
-    puts("C Wi-Fi policy, credential, keyboard, navigation, Morse and game tests passed");
+    puts("C Wi-Fi policy, credential, button, navigation, Morse and game tests passed");
 }

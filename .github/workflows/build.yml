@@ -23,13 +23,18 @@ jobs:
       - name: Install PlatformIO Core
         run: pip install --upgrade platformio
 
+      - name: Check out sibling UI libraries
+        run: |
+          git clone https://github.com/lsongdev/tinymenu.git ../tinymenu
+          git -C ../tinymenu checkout a541d7578de58c2f25e6e27755af26c7eaa8e362
+          git clone https://github.com/lsongdev/tinybutton.git ../tinybutton
+          git -C ../tinybutton checkout e733115232fa535daed50a9b701b01c90ed1690b
+
       - name: Build PlatformIO Project
         run: pio run
 
-      - name: Check C Wi-Fi and input logic
-        run: |
-          cc -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined test/test_logic.c src/services/wifi_policy.c src/services/morse.c src/games/snake.c src/games/twenty48.c src/ui/input.c -lm -o /tmp/xiaomiao-logic-tests
-          /tmp/xiaomiao-logic-tests
+      - name: Check logic and UI rendering
+        run: make test
 
       - name: Locate and rename firmware binary
         id: firmware

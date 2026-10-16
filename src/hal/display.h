@@ -33,6 +33,7 @@ void display_text_fit(int x, int y, int max_width, uint16_t color, int scale, co
 int display_printf(int x, int y, uint16_t color, int scale, const char *format, ...)
     __attribute__((format(printf, 5, 6)));
 
+void display_blit(int y, int rows, const uint16_t *pixels);
 void display_flush(void);
 
 #ifdef __cplusplus

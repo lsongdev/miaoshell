@@ -173,34 +173,18 @@ static int code_width(const char *code, int scale)
     return w ? w - scale : 0;
 }
 
-static void draw_menu_row(int index, const ui_row_t *row, void *ctx)
-{
-    (void)ctx;
-    char value[16];
-    int value_x = row->x + 62;
-    switch (index) {
-    case ITEM_KEY: ui_row_label(row, row->fg, "Key practice"); ui_row_chevron(row); break;
-    case ITEM_MESSAGE:
-        display_text(row->x + 6, row->y + 4, row->muted, 1, "Message");
-        display_text_fit(value_x, row->y + 4, row->x + row->w - 6 - value_x,
-                         message[0] || row->selected ? row->fg : COLOR_MUTED, 1, message[0] ? message : "(empty)");
-        break;
-    case ITEM_SPEED:
-        display_text(row->x + 6, row->y + 4, row->muted, 1, "Speed");
-        snprintf(value, sizeof(value), row->selected ? "< %d WPM >" : "%d WPM", wpm);
-        display_text(value_x, row->y + 4, row->fg, 1, value);
-        break;
-    case ITEM_PLAY:
-        ui_row_label(row, row->selected ? row->fg : player.running ? COLOR_DANGER : COLOR_ACCENT,
-                     player.running ? "Stop" : "Play message");
-        break;
-    case ITEM_CHART: ui_row_label(row, row->fg, "Code chart"); ui_row_chevron(row); break;
-    }
-}
-
 static void draw_menu(void)
 {
-    ui_list(UI_LIST_Y, ITEM_COUNT, ITEM_COUNT, selected, draw_menu_row, NULL);
+    static tm_option options[ITEM_COUNT];
+    static char speed[16];
+    snprintf(speed, sizeof(speed), "%d WPM", wpm);
+    options[ITEM_KEY] = (tm_option){.text = "Key practice"};
+    options[ITEM_MESSAGE] = (tm_option){.text = "Message", .kind = TM_OPTION_TEXT,
+                                      .content = message[0] ? message : "(empty)"};
+    options[ITEM_SPEED] = (tm_option){.text = "Speed", .kind = TM_OPTION_TEXT, .content = speed};
+    options[ITEM_PLAY] = (tm_option){.text = player.running ? "Stop" : "Play message"};
+    options[ITEM_CHART] = (tm_option){.text = "Code chart"};
+    ui_menu(UI_LIST_Y, ITEM_COUNT * UI_ROW_H, ITEM_COUNT, selected, options);
     ui_divider(UI_LIST_Y + ITEM_COUNT * UI_ROW_H + 3);
     int y = UI_LIST_Y + ITEM_COUNT * UI_ROW_H + 9;
 

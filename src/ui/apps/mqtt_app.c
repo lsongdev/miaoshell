@@ -8,7 +8,6 @@
 #include "services/mqtt_service.h"
 
 #define BUSY "MQTT busy, try again"
-#define VALUE_X 58
 
 typedef enum { SETUP_HOST, SETUP_PORT, SETUP_USER, SETUP_PASSWORD, SETUP_CONNECT, SETUP_COUNT } setup_item_t;
 typedef enum { SESSION_TOPIC, SESSION_MESSAGE, SESSION_PUBLISH, SESSION_DISCONNECT, SESSION_COUNT } session_item_t;
@@ -133,47 +132,24 @@ static bool back_long(void)
     return true;
 }
 
-static void field_row(const ui_row_t *row, const char *label, const char *value, bool secret)
+static void draw_options(int y)
 {
-    display_text(row->x + 6, row->y + 4, row->muted, 1, label);
-    bool empty = !value[0];
-    uint16_t color = empty && !row->selected ? COLOR_MUTED : row->fg;
-    const char *shown = empty ? "(none)" : secret ? "********" : value;
-    display_text_fit(VALUE_X, row->y + 4, row->x + row->w - 6 - VALUE_X, color, 1, shown);
-}
-
-static void action_row(const ui_row_t *row, const char *label, uint16_t color)
-{
-    ui_row_label(row, row->selected ? row->fg : color, label);
-}
-
-static void draw_setup_row(int index, const ui_row_t *row, void *ctx)
-{
-    (void)ctx;
-    char port[6];
-    switch (index) {
-    case SETUP_HOST: field_row(row, "Broker", form.host, false); break;
-    case SETUP_PORT:
-        snprintf(port, sizeof(port), "%u", form.port);
-        field_row(row, "Port", port, false);
-        break;
-    case SETUP_USER: field_row(row, "User", form.username, false); break;
-    case SETUP_PASSWORD: field_row(row, "Pass", form.password, true); break;
-    case SETUP_CONNECT:
-        action_row(row, mqtt.running ? "Cancel" : "Connect", mqtt.running ? COLOR_DANGER : COLOR_ACCENT);
-        break;
-    }
-}
-
-static void draw_session_row(int index, const ui_row_t *row, void *ctx)
-{
-    (void)ctx;
-    switch (index) {
-    case SESSION_TOPIC: field_row(row, "Topic", form.topic, false); break;
-    case SESSION_MESSAGE: field_row(row, "Message", form.message, false); break;
-    case SESSION_PUBLISH: action_row(row, "Publish", COLOR_ACCENT); break;
-    case SESSION_DISCONNECT: action_row(row, "Disconnect", COLOR_DANGER); break;
-    }
+    static tm_option setup[SETUP_COUNT], session[SESSION_COUNT];
+    static char port[6];
+    snprintf(port, sizeof(port), "%u", form.port);
+    setup[SETUP_HOST] = (tm_option){.text = "Broker", .kind = TM_OPTION_TEXT, .content = form.host};
+    setup[SETUP_PORT] = (tm_option){.text = "Port", .kind = TM_OPTION_TEXT, .content = port};
+    setup[SETUP_USER] = (tm_option){.text = "User", .kind = TM_OPTION_TEXT,
+                                  .content = form.username[0] ? form.username : "(none)"};
+    setup[SETUP_PASSWORD] = (tm_option){.text = "Pass", .kind = TM_OPTION_TEXT,
+                                      .content = form.password[0] ? "********" : "(none)"};
+    setup[SETUP_CONNECT] = (tm_option){.text = mqtt.running ? "Cancel" : "Connect"};
+    session[SESSION_TOPIC] = (tm_option){.text = "Topic", .kind = TM_OPTION_TEXT, .content = form.topic};
+    session[SESSION_MESSAGE] = (tm_option){.text = "Message", .kind = TM_OPTION_TEXT, .content = form.message};
+    session[SESSION_PUBLISH] = (tm_option){.text = "Publish"};
+    session[SESSION_DISCONNECT] = (tm_option){.text = "Disconnect"};
+    ui_menu(y, LCD_HEIGHT - y, session_view ? SESSION_COUNT : SETUP_COUNT,
+            selected, session_view ? session : setup);
 }
 
 static void draw(void)
@@ -186,10 +162,10 @@ static void draw(void)
         display_text_fit(UI_MARGIN + 9, UI_CONTENT_Y + 12, LCD_WIDTH - UI_MARGIN * 2 - 9,
                          COLOR_MUTED, 1, broker);
         ui_divider(41);
-        ui_list(44, SESSION_COUNT, SESSION_COUNT, selected, draw_session_row, NULL);
+        draw_options(44);
     } else {
         ui_divider(30);
-        ui_list(33, SETUP_COUNT, SETUP_COUNT, selected, draw_setup_row, NULL);
+        draw_options(33);
     }
 }
 

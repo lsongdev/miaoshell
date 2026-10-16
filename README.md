@@ -1,10 +1,10 @@
 # XiaoMiao Shell
 
-学而思小喵掌机固件，保留 PlatformIO / Arduino-ESP32 框架。业务逻辑、屏幕驱动、菜单、键盘、Wi-Fi 和 MQTT 服务使用 C；main.cpp 仅把 Arduino 的 setup() / loop() 转交给 firmware.c 的 firmware_init() / firmware_loop()。已移除 Adafruit C++ 和 OledMenu 依赖。ST7735 的位图字体保留 Adafruit GFX 的 BSD 授权，见 LICENSE.font。
+学而思小喵掌机固件，保留 PlatformIO / Arduino-ESP32 框架。业务逻辑、屏幕驱动、Wi-Fi 和 MQTT 服务使用 C；菜单和文本输入使用相邻的 tinymenu C 库，按键使用 tinybutton C 状态机；main.cpp 仅把 Arduino 的 setup() / loop() 转交给 firmware.c 的 firmware_init() / firmware_loop()。已移除 Adafruit C++ 和 OledMenu 依赖。ST7735 的位图字体保留 Adafruit GFX 的 BSD 授权，见 LICENSE.font。
 
 ## 菜单与按键
 
-开机先显示启动画面和固件版本。主页按上、下选择，A 或右键进入，Wi-Fi 与 MQTT 行右侧显示当前状态。界面只有顶部状态栏和内容区，不显示按键提示；状态栏居中显示时间，NTP 校时前不显示。操作反馈在屏幕底部临时显示 3 秒。短按 B 返回；应用中长按 B 约 800 ms 回主页。键盘中短按 B 取消，长按 B 退出应用。MQTT 正在运行时，在 MQTT 页面长按 B 取消连接／断开会话；已连接时也可选择 `Disconnect`。
+开机先显示启动画面和固件版本。主页参考 tinymenu 的 XiaoMiao demo：30×30 图标横向排列，方向键切换，A 进入，Wi-Fi 与 MQTT 图标下方显示当前状态。界面只有顶部状态栏和内容区，不显示按键提示；状态栏居中显示时间，NTP 校时前不显示。操作反馈在屏幕底部临时显示 3 秒。短按 B 返回；应用中长按 B 约 800 ms 回主页。文本编辑中短按 B 取消；有未保存修改时，再按一次 B 丢弃，长按 B 退出应用。MQTT 正在运行时，在 MQTT 页面长按 B 取消连接／断开会话；已连接时也可选择 `Disconnect`。
 
 | 应用 | 功能 |
 | --- | --- |
@@ -23,7 +23,7 @@
 
 ## Wi-Fi
 
-进入页面会请求异步扫描。连接／获取 IP 期间，扫描会排队，**不会为了显示热点列表打断连接**。A 选择热点；左键重扫。网络列表占满整屏，锁形图标表示加密网络，右侧为信号强度；当前网络标 ✓，连接中标 `...`，失败标 `!`。连接状态、IP 和扫描状态显示在 `Manage networks` 页顶部；企业认证等不支持的网络灰色显示。列表最后的 `Manage networks` 提供以下操作：
+进入页面会请求异步扫描。连接／获取 IP 期间，扫描会排队，**不会为了显示热点列表打断连接**。A 选择热点；左键重扫。网络列表占满内容区，`*` 表示加密网络，右侧显示 RSSI（dBm）；当前网络标 `On`，连接中标 `...`，失败标 `!`，不支持的认证方式标 `N/A`。连接状态、IP 和扫描状态显示在 `Manage networks` 页顶部；企业认证等不支持的网络灰色显示。列表最后的 `Manage networks` 提供以下操作：
 
 - `Reconnect`：恢复连接，或重新尝试当前配置。
 - `Pause auto-connect`：主动断开，并在本次运行期间暂停重连；重启后仍会连接保存的网络。
@@ -69,7 +69,20 @@ NTC 参考参数是 10 kΩ 串联电阻、25°C 时 10 kΩ、Beta=3950，参数�
 
 ## 构建与烧录
 
-安装 PlatformIO Core，运行：
+安装 PlatformIO Core，并确保三个仓库并列放置：
+
+```text
+Projects/
+  xiaomiao-shell/
+  tinymenu/
+  tinybutton/
+```
+
+PlatformIO 通过 `symlink://../tinymenu` 和 `symlink://../tinybutton` 直接构建本地源码。当前验证版本为 tinymenu `a541d75`、tinybutton `e733115`；前者包含 `tm_text_input_popup.secret` 密码掩码支持。CI 检出这两个固定版本的相邻仓库。
+
+主页使用与 demo 相同的图标磁贴布局；Wi-Fi、MQTT、Morse 和 Games 使用原生列表。启用默认动画、选择高亮、长文字滚动和 LCD 配色，按真实帧间隔推进动画。1 位帧缓冲在 UI 层展开为 RGB565，再与状态栏和专用彩色画面合成，屏幕驱动仍仅发送变化行。文本编辑使用字符滚轮：上／下选择字符，A 插入，左／右移动光标；滚轮首尾有保存、移动光标、删除操作。所有可打印 ASCII 字符均可输入，密码内容始终显示为 `*`。
+
+按键由 tinybutton 以 15 ms 消抖，方向键和 A 在按下时响应，B 在短按释放或长按 800 ms 时响应；方向键按住 400 ms 后每 110 ms 连续移动，与 demo 一致。B 按住期间屏蔽其他按键。
 
 也可以使用 `make flash` 构建并烧录，串口由 PlatformIO 自动检测。指定串口时运行 `make flash PORT=/dev/cu.usbmodemXXXX`。
 
@@ -96,11 +109,11 @@ src/hal/motion.*             可选 I²C、MPU6050、HMC5883L 驱动
 src/services/wifi_policy.*  可在主机测试的纯 C 连接策略
 src/services/wifi_manager.* ESP32 C 事件、驱动、NVS 与状态快照
 src/services/mqtt_service.* MQTT 后台命令、协议客户端与配置
-src/ui/input.*              键盘和短／长按状态
+src/ui/input.*              tinybutton 事件到应用按键的映射
 src/ui/shell.*              主页、导航、文本编辑器、提示消息
 src/ui/app.h                应用接口（enter/tick/input/draw 等钩子）
 src/ui/theme.h              配色与布局常量
-src/ui/widgets.*            状态栏、提示条、列表、进度条等通用控件
+src/ui/widgets.*            tinymenu 列表／帧缓冲适配、状态栏和通用控件
 src/ui/apps/*.c             各应用页面
 src/services/morse.*        摩尔斯编码、电键解码和播放时序（纯 C，可主机测试）
 src/games/*                 贪吃蛇与 2048 规则（纯 C，可主机测试）
@@ -108,14 +121,10 @@ scripts/version.py          用 git describe 生成 FIRMWARE_VERSION
 ```
 
 ```sh
-cc -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined \
-  test/test_logic.c src/services/wifi_policy.c src/services/morse.c \
-  src/games/snake.c src/games/twenty48.c src/ui/input.c \
-  -lm -o /tmp/xiaomiao-logic-tests
-/tmp/xiaomiao-logic-tests
+make test
 pio run -e xiaomiao
 ```
 
-GitHub Actions 执行固件构建和上述检查。测试覆盖凭据边界、扫描／连接互斥、切网与暂停、认证失败预算、重连退避、DHCP 和扫描超时、驱动恢复、计时回绕、键盘和传感器换算，另有 100,000 次事件交错检查。
+GitHub Actions 执行固件构建和上述检查。测试覆盖凭据边界、扫描／连接互斥、切网与暂停、认证失败预算、重连退避、DHCP 和扫描超时、驱动恢复、计时回绕、按键消抖、短／长按和传感器换算，另有 100,000 次事件交错检查。UI 主机测试运行真实 shell、tinymenu 和显示合成器，检查导航、连续编辑、取消、密码掩码与动态列表，并在 `.pio/host/` 生成主页和密码输入 PPM 预览。
 
 主机测试无法验证射频、电源或实际路由器兼容性。烧录后需检查：连续重扫、错误密码后重新输入、热点断电后恢复、DHCP 不响应、MQTT 发布确认及长时间运行中的内存余量；同时确认屏幕方向和颜色。
