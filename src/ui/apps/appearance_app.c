@@ -8,7 +8,7 @@
 #define COUNT(a) (sizeof(a) / sizeof((a)[0]))
 static tm_ui ui;
 static uint8_t buffer[LCD_WIDTH * ((LCD_HEIGHT - UI_STATUS_H + 7) / 8)];
-static tm_list_page settings, appearance;
+static tm_list_page appearance;
 static tm_list_popup choices;
 static tm_value_popup motion;
 static uint32_t last;
@@ -18,10 +18,6 @@ static int choosing;
 enum {
     TITLE, ANIMATE, TRANSITION, HIGHLIGHT, SWITCHES, HOME_AS, ROUNDED, FULL_ROW,
     LOOP, DIM, MOTION, CLASSIC, DEFAULT,
-};
-static tm_option root[] = {
-    {.text = "[ Settings ]"},
-    {.text = "Appearance", .mark = '>'},
 };
 static tm_option options[] = {
     [TITLE] = {.text = "[ Appearance ]"},
@@ -132,24 +128,13 @@ static bool appearance_event(const tm_page *page, tm_msg msg)
     return false;
 }
 
-static bool root_event(const tm_page *page, tm_msg msg)
-{
-    if (msg != TM_MSG_CLICK) return false;
-    switch (tm_menu_selected(page)->order) {
-    case 1: tm_jump_to_page(&settings, &appearance); break;
-    }
-    return false;
-}
-
 static void enter(void)
 {
     layout = appearance_home_layout();
     ui_context_init(&ui, buffer, LCD_HEIGHT - UI_STATUS_H);
-    tm_list_page_init(&settings, &ui, COUNT(root), root, TM_LIST_NORMAL, root_event);
     tm_list_page_init(&appearance, &ui, COUNT(options), options, TM_LIST_NORMAL, appearance_event);
     tm_value_popup_init(&motion, &ui, NULL, 0, 0, 500, 25, true, true, motion_event);
-    settings.page.methods->in_para_init(&settings);
-    tm_list_page_select(&settings, 0);
+    appearance.page.methods->in_para_init(&appearance);
     tm_list_page_select(&appearance, 0);
     refresh();
     last = hardware_millis();
@@ -157,7 +142,7 @@ static void enter(void)
 
 static bool input(shell_key_t key)
 {
-    if (key == KEY_B && tm_ui_current_page(&ui) == &settings.page && ui.state == TM_STATE_PROC)
+    if (key == KEY_B && tm_ui_current_page(&ui) == &appearance.page && ui.state == TM_STATE_PROC)
         return false;
     static const tm_msg messages[] = {TM_MSG_UP, TM_MSG_DOWN, TM_MSG_LEFT, TM_MSG_RIGHT, TM_MSG_CLICK, TM_MSG_RETURN};
     if (key < KEY_NONE) tm_ui_send(&ui, messages[key]);
@@ -173,4 +158,4 @@ static void draw(void)
     ui_bitmap(&ui.fb, UI_STATUS_H);
 }
 
-const app_t settings_app = {.title="Settings", .enter=enter, .input=input, .draw=draw};
+const app_t appearance_app = {.title="Appearance", .enter=enter, .input=input, .draw=draw};

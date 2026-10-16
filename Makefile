@@ -10,7 +10,7 @@ MONITOR_PORT_ARG = $(if $(strip $(PORT)),--port "$(PORT)")
 TEST_SOURCES = test/test_logic.c src/services/wifi_policy.c src/services/morse.c src/games/snake.c src/games/twenty48.c src/ui/input.c ../tinybutton/src/tinybutton.c
 
 MENU_SOURCES = $(shell find ../tinymenu/src -name '*.c')
-UI_TEST_SOURCES = test/test_ui.c src/ui/shell.c src/ui/widgets.c src/hal/display.c src/ui/appearance.c src/ui/apps/settings_app.c src/ui/apps/wifi_app.c src/services/wifi_policy.c $(MENU_SOURCES)
+UI_TEST_SOURCES = test/test_ui.c src/ui/shell.c src/ui/widgets.c src/hal/display.c src/ui/appearance.c src/ui/apps/appearance_app.c src/ui/apps/wifi_app.c src/services/wifi_policy.c $(MENU_SOURCES)
 
 .PHONY: all build flash monitor flash-monitor test clean help
 .DEFAULT_GOAL := help

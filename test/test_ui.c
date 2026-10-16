@@ -135,7 +135,7 @@ int main(int argc, char **argv) {
     for (int i=0;i<12;i++) options[i]=(tm_option){.text="Network",.kind=TM_OPTION_INT,.val=i};
     ui_menu(16,112,12,11,options);
     ui_menu(16,112,1,0,options);
-    /* About is last; Settings and Wi-Fi are standalone entries immediately before it. */
+    /* About is last; Appearance and Wi-Fi are standalone entries immediately before it. */
     key(KEY_LEFT,false); key(KEY_A,false); assert(about_entered==1);
     key(KEY_B,false); key(KEY_LEFT,false); key(KEY_LEFT,false); key(KEY_A,false); /* Home -> Wi-Fi */
     assert(entered==2 && scans==0);
@@ -146,8 +146,7 @@ int main(int argc, char **argv) {
     service_wifi.count=2; service_wifi.policy.scanning=false; service_wifi.scan_revision++;
     settle(); snapshot("wifi-results");
     key(KEY_B,false); assert(left==2); /* Wi-Fi -> home */
-    key(KEY_RIGHT,false); key(KEY_A,false); /* Home -> Settings */
-    key(KEY_DOWN,false); key(KEY_A,false); /* Settings -> Appearance */
+    key(KEY_RIGHT,false); key(KEY_A,false); /* Home -> Appearance */
     snapshot("appearance");
     key(KEY_DOWN,false); key(KEY_A,false); /* Animate off */
     assert(!appearance_params()->style.animate && stored_size);
@@ -179,7 +178,7 @@ int main(int argc, char **argv) {
     appearance_load(); /* Simulated restart. */
     assert(appearance_home_layout()==TM_MENU_GRID);
     assert(!memcmp(&saved,appearance_params(),sizeof(saved)));
-    key(KEY_B,false); key(KEY_B,false); /* Appearance -> Settings -> home */
+    key(KEY_B,false); /* Appearance -> home */
     snapshot("home-grid");
     assert(appearance_save(&saved,TM_MENU_ICON_LIST)); settle();
     snapshot("home-list");
@@ -189,16 +188,13 @@ int main(int argc, char **argv) {
     ui_context_init(&test_context,test_buffer,112);
     assert(!memcmp(&test_context.params,appearance_params(),sizeof(test_context.params)));
     /* Classic/default presets and failed writes retain usable live settings. */
-    settings_app.enter();
-    settings_app.input(KEY_DOWN); settings_app.draw();
-    for(int i=0;i<150;i++) { now+=10; settings_app.draw(); }
-    settings_app.input(KEY_A); settings_app.draw();
-    for(int i=0;i<150;i++) { now+=10; settings_app.draw(); }
-    for(int i=0;i<11;i++) { settings_app.input(KEY_DOWN); now+=10; settings_app.draw(); }
-    settings_app.input(KEY_A); settings_app.draw();
+    appearance_app.enter();
+    for(int i=0;i<150;i++) { now+=10; appearance_app.draw(); }
+    for(int i=0;i<11;i++) { appearance_app.input(KEY_DOWN); now+=10; appearance_app.draw(); }
+    appearance_app.input(KEY_A); appearance_app.draw();
     assert(!appearance_params()->style.animate && appearance_params()->style.radius==0);
-    settings_app.input(KEY_DOWN); settings_app.draw();
-    settings_app.input(KEY_A); settings_app.draw();
+    appearance_app.input(KEY_DOWN); appearance_app.draw();
+    appearance_app.input(KEY_A); appearance_app.draw();
     assert(appearance_params()->style.animate && appearance_params()->style.radius==255);
     fail_save=true;
     saved=*appearance_params(); saved.style.highlight=TM_HIGHLIGHT_CORNERS;

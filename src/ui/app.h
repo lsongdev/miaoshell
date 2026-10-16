@@ -23,7 +23,7 @@ typedef struct {
 } app_t;
 
 extern const app_t wifi_app, light_app, thermometer_app, sound_app, morse_app,
-    games_app, buttons_app, mqtt_app, about_app, settings_app;
+    games_app, buttons_app, mqtt_app, about_app, appearance_app;
 
 typedef void (*shell_edit_done_t)(const char *value);
 

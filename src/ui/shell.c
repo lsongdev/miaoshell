@@ -16,7 +16,7 @@
 
 static const app_t *const apps[] = {
     &light_app, &thermometer_app, &sound_app, &morse_app,
-    &games_app, &buttons_app, &mqtt_app, &wifi_app, &settings_app, &about_app,
+    &games_app, &buttons_app, &mqtt_app, &wifi_app, &appearance_app, &about_app,
 };
 #define APP_COUNT ((int)(sizeof(apps) / sizeof(apps[0])))
 
