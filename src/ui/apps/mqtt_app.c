@@ -115,8 +115,8 @@ static bool input(shell_key_t key)
     if (!session_view && mqtt.running) {
         selected = SETUP_CONNECT;
     } else {
-        if (key == KEY_UP) selected = (selected + count - 1) % count;
-        if (key == KEY_DOWN) selected = (selected + 1) % count;
+        if (key == KEY_UP) selected = ui_menu_move(selected, count, -1);
+        if (key == KEY_DOWN) selected = ui_menu_move(selected, count, 1);
     }
     if (key == KEY_A || key == KEY_RIGHT) {
         if (session_view) session_action(selected);

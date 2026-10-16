@@ -264,7 +264,8 @@ static bool input(shell_key_t key)
         return true;
     }
     if (key == KEY_B) return false;
-    if (key == KEY_UP || key == KEY_DOWN) selected = !selected;
+    if (key == KEY_UP) selected = ui_menu_move(selected, GAME_COUNT, -1);
+    if (key == KEY_DOWN) selected = ui_menu_move(selected, GAME_COUNT, 1);
     if (key == KEY_A || key == KEY_RIGHT) {
         if (selected == GAME_SNAKE) {
             if (snake_state == SNAKE_OVER || !snake.alive || snake.length == 0) snake_new();

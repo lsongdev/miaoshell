@@ -1,6 +1,7 @@
 #include "widgets.h"
 #include <string.h>
 #include "theme.h"
+#include "appearance.h"
 #include "hal/display.h"
 
 #include "hal/hardware.h"
@@ -41,7 +42,7 @@ static void flush_composited(const tm_fb *fb, int16_t first, int16_t end, void *
 void ui_context_init(tm_ui *ui, uint8_t *buffer, int height)
 {
     tm_ui_init(ui, buffer, LCD_WIDTH, height, flush_composited, NULL);
-    /* Match examples/xiaomiao: animated default preset and LCD palette. */
+    appearance_apply(ui);
 }
 
 void ui_bitmap(const tm_fb *fb, int y)
@@ -54,6 +55,14 @@ void ui_bitmap(const tm_fb *fb, int y)
     }
 }
 
+int ui_menu_move(int selected, int count, int delta)
+{
+    if (count <= 0) return 0;
+    int next = selected + delta;
+    if (appearance_params()->loop_param[TM_LOOP_LIST]) return (next % count + count) % count;
+    return next < 0 ? 0 : next >= count ? count - 1 : next;
+}
+
 void ui_menu(int y, int height, int count, int selected, tm_option *options)
 {
     static uint8_t buffer[LCD_WIDTH * ((LCD_HEIGHT + 7) / 8)];
@@ -62,6 +71,7 @@ void ui_menu(int y, int height, int count, int selected, tm_option *options)
     static tm_option *previous;
     static int previous_height, previous_count;
     static uint32_t last;
+    static unsigned revision;
     uint32_t now = hardware_millis();
     if (count <= 0 || count > 255 || height <= 0 || height > LCD_HEIGHT - y) return;
     for (int i = 0; i < count; i++) options[i].order = i;
@@ -72,7 +82,12 @@ void ui_menu(int y, int height, int count, int selected, tm_option *options)
         previous = options;
         previous_height = height;
         previous_count = count;
+        revision = appearance_revision();
         last = now;
+    }
+    if (revision != appearance_revision()) {
+        appearance_apply(&ui);
+        revision = appearance_revision();
     }
     if (list.select_item != selected) tm_list_page_select(&list, selected);
     /* Values can change without input (network state, scores, playback). */

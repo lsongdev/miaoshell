@@ -23,11 +23,12 @@ typedef struct {
 } app_t;
 
 extern const app_t wifi_app, light_app, thermometer_app, sound_app, morse_app,
-    games_app, buttons_app, mqtt_app, system_app, about_app;
+    games_app, buttons_app, mqtt_app, about_app, settings_app;
 
 typedef void (*shell_edit_done_t)(const char *value);
 
 /* Services the shell offers to apps. */
+void shell_open_app(const app_t *app);
 void shell_notify(const char *message);
 void shell_edit(const char *title, const char *initial, size_t limit, bool secret,
                 shell_edit_done_t done);

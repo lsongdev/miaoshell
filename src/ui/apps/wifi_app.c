@@ -118,8 +118,8 @@ static bool input(shell_key_t key)
     }
 
     int count = page == PAGE_MANAGE ? MANAGE_COUNT : (int)w->count + 1;
-    if (key == KEY_UP) selected = (selected + count - 1) % count;
-    if (key == KEY_DOWN) selected = (selected + 1) % count;
+    if (key == KEY_UP) selected = ui_menu_move(selected, count, -1);
+    if (key == KEY_DOWN) selected = ui_menu_move(selected, count, 1);
     if (key != KEY_A && key != KEY_RIGHT) return true;
 
     if (page == PAGE_MANAGE) {

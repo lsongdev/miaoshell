@@ -15,6 +15,7 @@ void ui_toast(const char *message);
 
 /* Options and their strings must remain valid until the next call. */
 void ui_context_init(tm_ui *ui, uint8_t *buffer, int height);
+int ui_menu_move(int selected, int count, int delta);
 void ui_menu(int y, int height, int count, int selected, tm_option *options);
 void ui_bitmap(const tm_fb *fb, int y);
 

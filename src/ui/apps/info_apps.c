@@ -1,10 +1,9 @@
-/* System status and About pages. */
+/* Firmware and live system information share one scrollable About page. */
 #include <stdio.h>
 #include "ui/app.h"
 #include "ui/theme.h"
 #include "ui/widgets.h"
 #include "firmware.h"
-#include "hal/display.h"
 #include "hal/hardware.h"
 #include "esp_chip_info.h"
 #include "esp_flash.h"
@@ -13,50 +12,44 @@
 #include "esp_private/esp_clk.h"
 #include "esp_system.h"
 
-static void draw_system(void)
+static int selected;
+static const char *const labels[] = {
+    "Firmware", "Version", "Built", "SDK", "Display", "Chip", "CPU",
+    "Free RAM", "Min free", "Flash", "Uptime", "Battery",
+};
+#define ROW_COUNT ((int)(sizeof(labels) / sizeof(labels[0])))
+static void enter(void) { selected = 0; }
+static bool input(shell_key_t key)
 {
+    if (key == KEY_B) return false;
+    if (key == KEY_UP) selected = ui_menu_move(selected, ROW_COUNT, -1);
+    if (key == KEY_DOWN) selected = ui_menu_move(selected, ROW_COUNT, 1);
+    return true;
+}
+static void draw(void)
+{
+    static tm_option options[ROW_COUNT];
+    static char values[ROW_COUNT][64];
     esp_chip_info_t chip;
     esp_chip_info(&chip);
     uint32_t flash = 0;
     esp_flash_get_size(NULL, &flash);
     uint32_t seconds = hardware_millis() / 1000;
-
-    char value[32];
-    int y = 21;
-    snprintf(value, sizeof(value), "ESP32 rev %d", chip.revision);
-    ui_info_row(y, "Chip", value);
-    snprintf(value, sizeof(value), "%d x %u MHz", chip.cores, (unsigned)(esp_clk_cpu_freq() / 1000000));
-    ui_info_row(y += 15, "CPU", value);
-    snprintf(value, sizeof(value), "%u KB", (unsigned)(esp_get_free_heap_size() / 1024));
-    ui_info_row(y += 15, "Free RAM", value);
-    snprintf(value, sizeof(value), "%u KB", (unsigned)(esp_get_minimum_free_heap_size() / 1024));
-    ui_info_row(y += 15, "Min free", value);
-    snprintf(value, sizeof(value), "%u MB", (unsigned)(flash / (1024 * 1024)));
-    ui_info_row(y += 15, "Flash", value);
-    snprintf(value, sizeof(value), "%ud %02u:%02u:%02u", (unsigned)(seconds / 86400),
+    snprintf(values[0], sizeof(values[0]), "XiaoMiao Shell");
+    snprintf(values[1], sizeof(values[1]), "%s", FIRMWARE_VERSION);
+    snprintf(values[2], sizeof(values[2]), "%s", __DATE__);
+    snprintf(values[3], sizeof(values[3]), "%s", esp_get_idf_version());
+    snprintf(values[4], sizeof(values[4]), "ST7735 160x128");
+    snprintf(values[5], sizeof(values[5]), "ESP32 rev %d", chip.revision);
+    snprintf(values[6], sizeof(values[6]), "%d x %u MHz", chip.cores, (unsigned)(esp_clk_cpu_freq() / 1000000));
+    snprintf(values[7], sizeof(values[7]), "%u KB", (unsigned)(esp_get_free_heap_size() / 1024));
+    snprintf(values[8], sizeof(values[8]), "%u KB", (unsigned)(esp_get_minimum_free_heap_size() / 1024));
+    snprintf(values[9], sizeof(values[9]), "%u MB", (unsigned)(flash / (1024 * 1024)));
+    snprintf(values[10], sizeof(values[10]), "%ud %02u:%02u:%02u", (unsigned)(seconds / 86400),
              (unsigned)(seconds / 3600 % 24), (unsigned)(seconds / 60 % 60), (unsigned)(seconds % 60));
-    ui_info_row(y += 15, "Uptime", value);
-    ui_info_row(y += 15, "Battery", "Not available");
+    snprintf(values[11], sizeof(values[11]), "Not available");
+    for (int i = 0; i < ROW_COUNT; i++)
+        options[i] = (tm_option){.text=labels[i], .kind=TM_OPTION_TEXT, .content=values[i], .mark=' '};
+    ui_menu(UI_LIST_Y, LCD_HEIGHT - UI_LIST_Y, ROW_COUNT, selected, options);
 }
-
-static void draw_about(void)
-{
-    ui_text_center(26, COLOR_ACCENT, 2, "XiaoMiao");
-    ui_text_center(46, COLOR_MUTED, 1, "Handheld shell firmware");
-    ui_divider(60);
-    int y = 68;
-    ui_info_row(y, "Version", FIRMWARE_VERSION);
-    ui_info_row(y += 15, "Built", __DATE__);
-    ui_info_row(y += 15, "SDK", esp_get_idf_version());
-    ui_info_row(y += 15, "Display", "ST7735 160x128");
-}
-
-const app_t system_app = {
-    .title = "System",
-    .draw = draw_system,
-};
-
-const app_t about_app = {
-    .title = "About",
-    .draw = draw_about,
-};
+const app_t about_app = {.title="About", .enter=enter, .input=input, .draw=draw};

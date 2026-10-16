@@ -6,6 +6,7 @@
 #include "theme.h"
 #include "widgets.h"
 #include "icons.h"
+#include "appearance.h"
 #include "firmware.h"
 #include "hal/display.h"
 #include "hal/hardware.h"
@@ -14,17 +15,20 @@
 #define NOTIFY_DURATION_MS 3000
 
 static const app_t *const apps[] = {
-    &wifi_app, &light_app, &thermometer_app, &sound_app, &morse_app,
-    &games_app, &buttons_app, &mqtt_app, &system_app, &about_app,
+    &light_app, &thermometer_app, &sound_app, &morse_app,
+    &games_app, &buttons_app, &mqtt_app, &settings_app, &about_app,
 };
 #define APP_COUNT ((int)(sizeof(apps) / sizeof(apps[0])))
 
 static const app_t *active;
+static const app_t *parents[4];
+static size_t parent_count;
 static tm_ui home_ui;
 static tm_menu_page home;
 static tm_option home_options[APP_COUNT];
 static uint8_t home_buffer[LCD_WIDTH * ((LCD_HEIGHT - UI_STATUS_H + 7) / 8)];
 static uint32_t last_home, last_editor;
+static unsigned home_revision;
 static wifi_snapshot_t wifi;
 
 static uint32_t last_frame;
@@ -86,8 +90,15 @@ const wifi_snapshot_t *shell_wifi(void) { return &wifi; }
 
 /* ---- Navigation ------------------------------------------------------------ */
 
-static void open_app(const app_t *app)
+void shell_open_app(const app_t *app)
 {
+    if (active) {
+        if (parent_count == sizeof(parents) / sizeof(parents[0])) {
+            shell_notify("Navigation full");
+            return;
+        }
+        parents[parent_count++] = active;
+    }
     notice.text[0] = 0;
     active = app;
     if (app->enter) app->enter();
@@ -97,7 +108,18 @@ static void go_home(void)
 {
     editor.open = false;
     if (active && active->leave) active->leave();
+    while (parent_count) {
+        const app_t *parent = parents[--parent_count];
+        if (parent->leave) parent->leave();
+    }
     active = NULL;
+    notice.text[0] = 0;
+}
+
+static void close_app(void)
+{
+    if (active && active->leave) active->leave();
+    active = parent_count ? parents[--parent_count] : NULL;
     notice.text[0] = 0;
 }
 
@@ -120,7 +142,7 @@ static bool home_event(const tm_page *page, tm_msg msg)
 {
     if (msg == TM_MSG_CLICK) {
         const tm_option *option = tm_menu_selected(page);
-        if (option && option->order < APP_COUNT) open_app(apps[option->order]);
+        if (option && option->order < APP_COUNT) shell_open_app(apps[option->order]);
     }
     return false;
 }
@@ -129,7 +151,7 @@ static void dispatch(shell_key_t key)
 {
     if (editor.open) editor_input(key);
     else if (!active) home_input(key);
-    else if (!(active->input && active->input(key)) && key == KEY_B) go_home();
+    else if (!(active->input && active->input(key)) && key == KEY_B) close_app();
 }
 
 /* ---- Drawing --------------------------------------------------------------- */
@@ -143,6 +165,12 @@ static uint16_t elapsed(uint32_t *last)
 
 static void draw_home(void)
 {
+    if (home_revision != appearance_revision()) {
+        appearance_apply(&home_ui);
+        tm_menu_layout layout = appearance_home_layout();
+        if (tm_menu_page_layout(&home) != layout) tm_menu_page_set_layout(&home, layout);
+        home_revision = appearance_revision();
+    }
     tm_ui_proc(&home_ui, elapsed(&last_home));
     ui_bitmap(&home_ui.fb, UI_STATUS_H);
     const tm_option *option = tm_menu_selected(&home);
@@ -189,11 +217,13 @@ void shell_splash(void)
 
 void shell_init(void)
 {
+    appearance_load();
     ui_context_init(&home_ui, home_buffer, LCD_HEIGHT - UI_STATUS_H);
     for (int i = 0; i < APP_COUNT; i++)
         home_options[i] = (tm_option){.text = apps[i]->title, .icon = app_icons[i]};
-    tm_menu_page_init(&home, &home_ui, APP_COUNT, home_options, TM_MENU_TILE, home_event);
+    tm_menu_page_init(&home, &home_ui, APP_COUNT, home_options, appearance_home_layout(), home_event);
     home.menu.page.methods->in_para_init(&home);
+    home_revision = appearance_revision();
     last_home = hardware_millis();
     for (int i = 0; i < APP_COUNT; i++)
         if (apps[i]->init) apps[i]->init();

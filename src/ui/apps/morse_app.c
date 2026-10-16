@@ -120,8 +120,8 @@ static bool menu_input(shell_key_t key)
         stop_playback();
         return true;
     }
-    if (key == KEY_UP) selected = (selected + ITEM_COUNT - 1) % ITEM_COUNT;
-    if (key == KEY_DOWN) selected = (selected + 1) % ITEM_COUNT;
+    if (key == KEY_UP) selected = ui_menu_move(selected, ITEM_COUNT, -1);
+    if (key == KEY_DOWN) selected = ui_menu_move(selected, ITEM_COUNT, 1);
     if (selected == ITEM_SPEED) {
         if (key == KEY_LEFT) set_speed(wpm - 1);
         if (key == KEY_RIGHT) set_speed(wpm + 1);

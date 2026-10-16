@@ -4,16 +4,38 @@
 #include <string.h>
 #include "ui/shell.h"
 #include "ui/app.h"
+#include "ui/appearance.h"
+#include "nvs.h"
 #include "ui/widgets.h"
 #include "ui/theme.h"
 #include "hal/hardware.h"
 #include "hal/display.h"
 
+/* In-memory NVS keeps persistence and failure paths in the host regression. */
+static unsigned char stored[256];
+static size_t stored_size;
+static bool fail_save;
+esp_err_t nvs_open(const char *name, int mode, nvs_handle_t *handle) {
+    assert(!strcmp(name,"appearance")); (void)mode; *handle=1; return ESP_OK;
+}
+esp_err_t nvs_get_blob(nvs_handle_t handle, const char *key, void *data, size_t *size) {
+    (void)handle; assert(!strcmp(key,"style"));
+    if (!stored_size || *size < stored_size) return 1;
+    memcpy(data,stored,stored_size); *size=stored_size; return ESP_OK;
+}
+esp_err_t nvs_set_blob(nvs_handle_t handle, const char *key, const void *data, size_t size) {
+    (void)handle; assert(!strcmp(key,"style") && size<=sizeof(stored));
+    if (fail_save) return 1;
+    memcpy(stored,data,size); stored_size=size; return ESP_OK;
+}
+esp_err_t nvs_commit(nvs_handle_t handle) { (void)handle; return ESP_OK; }
+void nvs_close(nvs_handle_t handle) { (void)handle; }
+
 static uint16_t panel[LCD_WIDTH * LCD_HEIGHT];
 static uint32_t now;
 static shell_key_t pending = KEY_NONE;
 static bool pending_long;
-static int entered, left, committed;
+static int entered, left, committed, about_entered;
 static char result[129];
 static const char *output_dir;
 esp_err_t st7735_init(void) { return ESP_OK; }
@@ -38,9 +60,12 @@ static void leave(void) { left++; }
 static void empty(void) {}
 const app_t wifi_app = {.title="Wi-Fi", .enter=enter, .leave=leave, .draw=empty};
 #define APP(name, label) const app_t name = {.title=label, .draw=empty}
-APP(light_app,"Light"); APP(thermometer_app,"Temp"); APP(sound_app,"Sound");
+const app_t light_app = {.title="Light", .enter=enter, .leave=leave, .draw=empty};
+APP(thermometer_app,"Temp"); APP(sound_app,"Sound");
 APP(morse_app,"Morse"); APP(games_app,"Games"); APP(buttons_app,"Buttons");
-APP(mqtt_app,"MQTT"); APP(system_app,"System"); APP(about_app,"About");
+APP(mqtt_app,"MQTT");
+static void enter_about(void) { about_entered++; }
+const app_t about_app = {.title="About", .enter=enter_about, .draw=empty};
 static void frame(void) { now += 10; shell_tick(); }
 static void settle(void) { for(int i=0;i<150;i++) frame(); }
 static void key(shell_key_t key, bool hold) {
@@ -102,5 +127,71 @@ int main(int argc, char **argv) {
     for (int i=0;i<12;i++) options[i]=(tm_option){.text="Network",.kind=TM_OPTION_INT,.val=i};
     ui_menu(16,112,12,11,options);
     ui_menu(16,112,1,0,options);
-    puts("Shell navigation, chained edits, masking and rendering tests passed");
+    /* About is last; Settings immediately precedes it. Wi-Fi is nested in Settings. */
+    key(KEY_LEFT,false); key(KEY_A,false); assert(about_entered==1);
+    key(KEY_B,false); key(KEY_LEFT,false); key(KEY_A,false);
+    key(KEY_DOWN,false); key(KEY_A,false); /* Settings -> Wi-Fi */
+    assert(entered==3);
+    key(KEY_B,false); assert(left==3); /* Wi-Fi -> Settings, keeping the selected row */
+    key(KEY_DOWN,false); key(KEY_A,false); /* Settings -> Appearance */
+    snapshot("appearance");
+    key(KEY_DOWN,false); key(KEY_A,false); /* Animate off */
+    assert(!appearance_params()->style.animate && stored_size);
+    key(KEY_DOWN,false); key(KEY_A,false); /* Pages choice */
+    key(KEY_UP,false); key(KEY_A,false); /* Cascade -> Slide */
+    assert(appearance_params()->style.transition==TM_TRANSITION_SLIDE);
+    key(KEY_DOWN,false); key(KEY_A,false); /* Highlight */
+    key(KEY_DOWN,false); key(KEY_A,false);
+    assert(appearance_params()->style.highlight==TM_HIGHLIGHT_FRAME);
+    key(KEY_DOWN,false); key(KEY_A,false); /* Switches */
+    key(KEY_UP,false); key(KEY_A,false);
+    assert(appearance_params()->style.switch_look==TM_SWITCH_LOOK_CHECKBOX);
+    key(KEY_DOWN,false); key(KEY_A,false); /* Home as */
+    key(KEY_DOWN,false); key(KEY_A,false); /* Tile -> Grid */
+    assert(appearance_home_layout()==TM_MENU_GRID);
+    key(KEY_DOWN,false); key(KEY_A,false); /* Rounded off */
+    assert(appearance_params()->style.radius==0);
+    key(KEY_DOWN,false); key(KEY_A,false); /* Full row off */
+    assert(appearance_params()->style.highlight_width==TM_HIGHLIGHT_FIT_TEXT);
+    key(KEY_DOWN,false); key(KEY_A,false); /* Wrap off */
+    assert(ui_menu_move(0,5,-1)==0 && ui_menu_move(4,5,1)==4);
+    key(KEY_DOWN,false); key(KEY_A,false); /* Popup dim */
+    key(KEY_DOWN,false); key(KEY_A,false); /* Half -> Dark */
+    assert(appearance_params()->winbgblur_param[TM_POPUP_BLUR_VALUE]==TM_BLUR_3);
+    key(KEY_DOWN,false); key(KEY_A,false); /* Motion */
+    key(KEY_RIGHT,false); key(KEY_A,false);
+    assert(appearance_params()->ani_param[TM_ANI_INDICATOR]==175);
+    tm_ui_params saved=*appearance_params();
+    appearance_load(); /* Simulated restart. */
+    assert(appearance_home_layout()==TM_MENU_GRID);
+    assert(!memcmp(&saved,appearance_params(),sizeof(saved)));
+    key(KEY_B,false); key(KEY_B,false); /* Appearance -> Settings -> home */
+    snapshot("home-grid");
+    assert(appearance_save(&saved,TM_MENU_ICON_LIST)); settle();
+    snapshot("home-list");
+    assert(appearance_save(&saved,TM_MENU_TILE)); settle();
+    uint8_t test_buffer[LCD_WIDTH * 112 / 8];
+    tm_ui test_context;
+    ui_context_init(&test_context,test_buffer,112);
+    assert(!memcmp(&test_context.params,appearance_params(),sizeof(test_context.params)));
+    /* Classic/default presets and failed writes retain usable live settings. */
+    settings_app.enter();
+    settings_app.input(KEY_DOWN); settings_app.input(KEY_DOWN); settings_app.draw();
+    for(int i=0;i<150;i++) { now+=10; settings_app.draw(); }
+    settings_app.input(KEY_A); settings_app.draw();
+    for(int i=0;i<150;i++) { now+=10; settings_app.draw(); }
+    for(int i=0;i<11;i++) { settings_app.input(KEY_DOWN); now+=10; settings_app.draw(); }
+    settings_app.input(KEY_A); settings_app.draw();
+    assert(!appearance_params()->style.animate && appearance_params()->style.radius==0);
+    settings_app.input(KEY_DOWN); settings_app.draw();
+    settings_app.input(KEY_A); settings_app.draw();
+    assert(appearance_params()->style.animate && appearance_params()->style.radius==255);
+    fail_save=true;
+    saved=*appearance_params(); saved.style.highlight=TM_HIGHLIGHT_CORNERS;
+    assert(!appearance_save(&saved,TM_MENU_TILE));
+    assert(appearance_params()->style.highlight==TM_HIGHLIGHT_CORNERS);
+    fail_save=false;
+    stored[0]=255; appearance_load(); /* Invalid version falls back to defaults. */
+    assert(appearance_home_layout()==TM_MENU_TILE && appearance_params()->style.highlight==TM_HIGHLIGHT_FILL);
+    puts("Shell navigation, editing, appearance, persistence and rendering tests passed");
 }

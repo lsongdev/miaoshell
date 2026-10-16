@@ -4,11 +4,11 @@
 
 ## 菜单与按键
 
-开机先显示启动画面和固件版本。主页参考 tinymenu 的 XiaoMiao demo：30×30 图标横向排列，方向键切换，A 进入，Wi-Fi 与 MQTT 图标下方显示当前状态。界面只有顶部状态栏和内容区，不显示按键提示；状态栏居中显示时间，NTP 校时前不显示。操作反馈在屏幕底部临时显示 3 秒。短按 B 返回；应用中长按 B 约 800 ms 回主页。文本编辑中短按 B 取消；有未保存修改时，再按一次 B 丢弃，长按 B 退出应用。MQTT 正在运行时，在 MQTT 页面长按 B 取消连接／断开会话；已连接时也可选择 `Disconnect`。
+开机先显示启动画面和固件版本。主页参考 tinymenu 的 XiaoMiao demo：30×30 图标横向排列，方向键切换，A 进入，MQTT 图标下方显示当前状态，Wi-Fi 状态显示在设置页。界面只有顶部状态栏和内容区，不显示按键提示；状态栏居中显示时间，NTP 校时前不显示。操作反馈在屏幕底部临时显示 3 秒。短按 B 返回；应用中长按 B 约 800 ms 回主页。文本编辑中短按 B 取消；有未保存修改时，再按一次 B 丢弃，长按 B 退出应用。MQTT 正在运行时，在 MQTT 页面长按 B 取消连接／断开会话；已连接时也可选择 `Disconnect`。
 
 | 应用 | 功能 |
 | --- | --- |
-| Wi-Fi | 扫描与连接、断线恢复、暂停／恢复、隐藏网络、忘记配置 |
+| Settings → Wi-Fi | 扫描与连接、断线恢复、暂停／恢复、隐藏网络、忘记配置 |
 | Light | GPIO36 光照 ADC、电压和相对亮度，未校准为 lux |
 | Temp | GPIO39 NTC 温度估算，未经硬件校准 |
 | Sound | 左右键按 100 Hz 调节 100–4000 Hz，A 试听 200 ms |
@@ -16,10 +16,24 @@
 | Games | 贪吃蛇（方向键控制，A 暂停）和 2048（方向键滑动，结束后 A 重开），最高分保存在 NVS |
 | Buttons | 六个按键的引脚和状态 |
 | MQTT | 编辑连接参数、连接 MQTT 3.1.1、QoS 1 发布 |
-| System | 芯片、内存、Flash、运行时间与电池状态 |
-| About | 固件说明 |
+| Settings | Wi-Fi 与 Appearance 外观设置 |
+| About（主页最后） | 固件版本、SDK、显示屏、芯片、内存、Flash、运行时间与电池状态 |
 
 电池没有确认的 ADC 接线，状态栏显示问号，不估算电量。指南针和陀螺仪仍未加入菜单，C 版 MPU6050／HMC5883L 驱动保留在 src/hal/motion.*，供确认硬件后启用。
+
+## 设置 → 外观
+
+主页打开 `Settings`，可进入 `Wi-Fi` 或 `Appearance`。Wi-Fi 页面短按 B 返回设置，长按 B 回主页。`About` 位于主页最后，固件与原 System 信息合并为可滚动列表。
+
+进入 `Appearance` 后，选项与 tinymenu XiaoMiao demo 的 Style 页面一致：
+
+- `Animate`、`Pages`（Fade / Slide / Cascade）、`Highlight`（Fill / Frame / Corners）。
+- `Switches`（Checkbox / Switch）、`Home as`（Tile / Grid / List，List 为图标列表）。
+- `Rounded`、`Full row`、`Wrap around`（同时控制主页、应用列表和选择弹窗）。
+- `Popup dim`（五档遮罩）、`Motion ms`（0–500 ms，25 ms 步进）。
+- `Classic look` 与 `Default look` 两套预设；保留当前主页布局。
+
+外观即时生效并写入独立的 NVS `appearance/style` 配置。返回主页会保留当前选中的应用，新打开的应用列表和文本编辑器也使用相同外观。保存失败时提示 `Appearance not saved`，本次运行的修改仍然有效。旧版或无效配置回退到默认外观。页面文字沿用现有 ASCII 字体。
 
 ## Wi-Fi
 
@@ -113,6 +127,7 @@ src/ui/input.*              tinybutton 事件到应用按键的映射
 src/ui/shell.*              主页、导航、文本编辑器、提示消息
 src/ui/app.h                应用接口（enter/tick/input/draw 等钩子）
 src/ui/theme.h              配色与布局常量
+src/ui/appearance.*         全局外观、主页布局和 NVS 保存
 src/ui/widgets.*            tinymenu 列表／帧缓冲适配、状态栏和通用控件
 src/ui/apps/*.c             各应用页面
 src/services/morse.*        摩尔斯编码、电键解码和播放时序（纯 C，可主机测试）
@@ -125,6 +140,6 @@ make test
 pio run -e xiaomiao
 ```
 
-GitHub Actions 执行固件构建和上述检查。测试覆盖凭据边界、扫描／连接互斥、切网与暂停、认证失败预算、重连退避、DHCP 和扫描超时、驱动恢复、计时回绕、按键消抖、短／长按和传感器换算，另有 100,000 次事件交错检查。UI 主机测试运行真实 shell、tinymenu 和显示合成器，检查导航、连续编辑、取消、密码掩码与动态列表，并在 `.pio/host/` 生成主页和密码输入 PPM 预览。
+GitHub Actions 执行固件构建和上述检查。测试覆盖凭据边界、扫描／连接互斥、切网与暂停、认证失败预算、重连退避、DHCP 和扫描超时、驱动恢复、计时回绕、按键消抖、短／长按和传感器换算，另有 100,000 次事件交错检查。UI 主机测试运行真实 shell、tinymenu 和显示合成器，检查导航、连续编辑、取消、密码掩码、动态列表、外观选项与配置恢复，并在 `.pio/host/` 生成主页和密码输入 PPM 预览。
 
 主机测试无法验证射频、电源或实际路由器兼容性。烧录后需检查：连续重扫、错误密码后重新输入、热点断电后恢复、DHCP 不响应、MQTT 发布确认及长时间运行中的内存余量；同时确认屏幕方向和颜色。
