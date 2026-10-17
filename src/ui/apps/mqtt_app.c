@@ -160,12 +160,6 @@ static void draw(void)
             selected, session_view ? session : setup);
 }
 
-static const char *badge(void)
-{
-    mqtt_service_snapshot(&mqtt);
-    return mqtt.connected ? "On" : mqtt.running ? "..." : "Off";
-}
-
 const app_t mqtt_app = {
     .title = "MQTT",
     .init = init,
@@ -174,5 +168,4 @@ const app_t mqtt_app = {
     .input = input,
     .back_long = back_long,
     .draw = draw,
-    .badge = badge,
 };

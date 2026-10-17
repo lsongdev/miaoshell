@@ -14,9 +14,8 @@
 | Sound | 左右键按 100 Hz 调节 100–4000 Hz，A 试听 200 ms |
 | Morse | 摩尔斯电码：A 键当电键练习并实时解码（左键删除、右键清空）；编辑消息并以 5–30 WPM 由蜂鸣器播放；A–Z、0–9 码表 |
 | Games | 贪吃蛇（方向键控制，A 暂停）和 2048（方向键滑动，结束后 A 重开），最高分保存在 NVS |
-| Buttons | 六个按键的引脚和状态 |
 | MQTT | 编辑连接参数、连接 MQTT 3.1.1、QoS 1 发布 |
-| Appearance | 全局外观设置 |
+| Settings | 全局外观设置 |
 | About（主页最后） | 固件版本、SDK、显示屏、芯片、内存、Flash、运行时间与电池状态 |
 
 电池没有确认的 ADC 接线，状态栏显示问号，不估算电量。指南针和陀螺仪仍未加入菜单，C 版 MPU6050／HMC5883L 驱动保留在 src/hal/motion.*，供确认硬件后启用。
@@ -31,9 +30,9 @@ Light 和 Temp 使用 tinymenu 原生 wave 页面，每 250 ms 采样一次。�
 
 ## 外观
 
-主页可直接打开 `Wi-Fi`；外观选项可从主页的 `Appearance` 直接进入。Wi-Fi 页面短按 B 返回主页。`About` 位于主页最后，固件与原 System 信息合并为可滚动列表。
+主页第一个图标为 `Wi-Fi`；外观选项可从主页的 `Settings` 直接进入。Wi-Fi 页面短按 B 返回主页。`About` 位于主页最后，固件与原 System 信息合并为可滚动列表。
 
-进入 `Appearance` 后，选项与 tinymenu XiaoMiao demo 的 Style 页面一致：
+进入 `Settings` 后，选项与 tinymenu XiaoMiao demo 的 Style 页面一致：
 
 - `Animate`、`Pages`（Fade / Slide / Cascade）、`Highlight`（Fill / Frame / Corners）。
 - `Switches`（Checkbox / Switch）、`Home as`（Tile / Grid / List，List 为图标列表）。

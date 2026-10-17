@@ -158,4 +158,4 @@ static void draw(void)
     ui_bitmap(&ui.fb, UI_STATUS_H);
 }
 
-const app_t appearance_app = {.title="Appearance", .enter=enter, .input=input, .draw=draw};
+const app_t appearance_app = {.title="Settings", .enter=enter, .input=input, .draw=draw};
