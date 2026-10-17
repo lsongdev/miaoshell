@@ -41,6 +41,12 @@ static char result[129];
 static wifi_snapshot_t service_wifi;
 static unsigned scans, mqtt_connects, mqtt_publishes;
 static mqtt_snapshot_t service_mqtt;
+static unsigned timer_alerts;
+static bool alert_sounding;
+static uint32_t alert_time;
+void buzzer_alert(void) { timer_alerts++; alert_sounding=true; alert_time=now; }
+void buzzer_alert_stop(void) { alert_sounding=false; }
+void buzzer_tick(uint32_t tick) { if (tick-alert_time>=3000) alert_sounding=false; }
 void mqtt_service_snapshot(mqtt_snapshot_t *out) { *out=service_mqtt; }
 esp_err_t mqtt_settings_load(mqtt_settings_t *settings) {
     *settings=(mqtt_settings_t){.host="broker.example.com", .port=1883, .topic="test", .message="hello"};
@@ -67,7 +73,14 @@ void st7735_write_rows(int y, int rows, const uint16_t *pixels) {
 }
 uint32_t hardware_millis(void) { return now; }
 void clock_update(bool online) { (void)online; }
-bool clock_text(char out[6]) { memcpy(out, "12:34", 6); return true; }
+static bool clock_ready = true;
+static struct tm clock_now = {.tm_year=126, .tm_mon=9, .tm_mday=17,
+                             .tm_hour=12, .tm_min=34, .tm_sec=56, .tm_wday=6};
+bool clock_read(struct tm *out) { if (!clock_ready) return false; *out=clock_now; return true; }
+bool clock_text(char out[6]) {
+    if (!clock_ready) { out[0]=0; return false; }
+    strftime(out,6,"%H:%M",&clock_now); return true;
+}
 void wifi_manager_snapshot(wifi_snapshot_t *out) { *out=service_wifi; }
 bool wifi_manager_scan(void) { scans++; service_wifi.policy.scanning=true; return true; }
 bool wifi_manager_join(const char *ssid, const char *password) { (void)ssid; (void)password; return true; }
@@ -124,7 +137,7 @@ int main(int argc, char **argv) {
     shell_init(); settle();
     snapshot("home");
     /* Scroll to the end, back to the first item and enter. */
-    key(KEY_UP,false); key(KEY_DOWN,false); key(KEY_A,false);
+    key(KEY_UP,false); key(KEY_DOWN,false); key(KEY_RIGHT,false); key(KEY_A,false);
     assert(entered==1);
     shell_edit("Name", "", 3, false, chained); settle();
     key(KEY_A,false); /* insert a */
@@ -154,9 +167,9 @@ int main(int argc, char **argv) {
     for (int i=0;i<12;i++) options[i]=(tm_option){.text="Network",.kind=TM_OPTION_INT,.val=i};
     ui_menu(16,112,12,11,options);
     ui_menu(16,112,1,0,options);
-    /* About is last; Appearance and Wi-Fi are standalone entries immediately before it. */
-    key(KEY_LEFT,false); key(KEY_A,false); assert(about_entered==1);
-    key(KEY_B,false); key(KEY_LEFT,false); key(KEY_LEFT,false); key(KEY_A,false); /* Home -> Wi-Fi */
+    /* Wi-Fi is first; Settings and About are the last two entries. */
+    key(KEY_LEFT,false); key(KEY_LEFT,false); key(KEY_A,false); assert(about_entered==1);
+    key(KEY_B,false); key(KEY_RIGHT,false); key(KEY_A,false); /* Home -> Wi-Fi */
     assert(entered==2 && scans==0);
     snapshot("wifi-overview");
     key(KEY_DOWN,false); key(KEY_A,false); assert(scans==1);
@@ -165,7 +178,9 @@ int main(int argc, char **argv) {
     service_wifi.count=2; service_wifi.policy.scanning=false; service_wifi.scan_revision++;
     settle(); snapshot("wifi-results");
     key(KEY_B,false); assert(left==2); /* Wi-Fi -> home */
-    key(KEY_LEFT,false); key(KEY_A,false); /* Home -> MQTT */
+    key(KEY_LEFT,false); key(KEY_LEFT,false); key(KEY_LEFT,false); key(KEY_LEFT,false);
+    key(KEY_LEFT,false); key(KEY_LEFT,false);
+    key(KEY_A,false); /* Home -> MQTT */
     snapshot("mqtt-setup");
     for(int i=0;i<4;i++) key(KEY_DOWN,false);
     key(KEY_A,false); assert(mqtt_connects==1);
@@ -173,23 +188,102 @@ int main(int argc, char **argv) {
     key(KEY_DOWN,false); key(KEY_DOWN,false); key(KEY_A,false);
     assert(mqtt_publishes==1); snapshot("mqtt-ack");
     key(KEY_DOWN,false); key(KEY_A,false); assert(!service_mqtt.connected);
-    key(KEY_B,false); key(KEY_RIGHT,false); key(KEY_RIGHT,false);
-    key(KEY_A,false); /* Home -> Appearance */
+    key(KEY_B,false); key(KEY_RIGHT,false);
+    key(KEY_A,false); /* Home -> Clock */
+    snapshot("clock");
+    uint16_t clock_panel[sizeof(panel)/sizeof(panel[0])];
+    memcpy(clock_panel,panel,sizeof(panel));
+    clock_now.tm_sec++; settle();
+    assert(memcmp(clock_panel,panel,sizeof(panel))); /* Seconds update live. */
+    clock_now.tm_sec--; service_wifi.policy.state=NET_IDLE; settle();
+    const size_t content_offset=LCD_WIDTH*UI_STATUS_H;
+    const size_t content_bytes=sizeof(panel)-content_offset*sizeof(panel[0]);
+    assert(!memcmp(clock_panel+content_offset,panel+content_offset,content_bytes));
+    clock_ready=false; settle(); snapshot("clock-offline");
+    assert(memcmp(clock_panel+content_offset,panel+content_offset,content_bytes));
+    memcpy(clock_panel,panel,sizeof(panel));
+    service_wifi.policy.state=NET_ONLINE; settle(); snapshot("clock-syncing");
+    assert(memcmp(clock_panel+content_offset,panel+content_offset,content_bytes));
+    clock_ready=true;
+    clock_now.tm_hour=23; clock_now.tm_min=59; clock_now.tm_sec=59;
+    settle(); memcpy(clock_panel,panel,sizeof(panel));
+    clock_now.tm_mday=18; clock_now.tm_wday=0;
+    clock_now.tm_hour=0; clock_now.tm_min=0; clock_now.tm_sec=0; settle();
+    assert(memcmp(clock_panel+LCD_WIDTH*30,panel+LCD_WIDTH*30,LCD_WIDTH*8*sizeof(panel[0])));
+    assert(memcmp(clock_panel+LCD_WIDTH*87,panel+LCD_WIDTH*87,LCD_WIDTH*8*sizeof(panel[0])));
+    snapshot("clock-midnight");
+    key(KEY_B,false); key(KEY_RIGHT,false);
+    key(KEY_A,false); /* Home -> Timer */
+    snapshot("timer-ready");
+    key(KEY_UP,false); key(KEY_A,false); /* Duration picker, initially 300 seconds. */
+    key(KEY_LEFT,false); key(KEY_UP,false); /* Tens: 300 -> 310. */
+    key(KEY_LEFT,false); /* Hundreds: 310 -> 10. */
+    key(KEY_DOWN,false); key(KEY_DOWN,false); key(KEY_DOWN,false);
+    snapshot("timer-duration");
+    key(KEY_A,false); /* Save ten seconds. */
+    key(KEY_DOWN,false); key(KEY_A,false); /* Start. */
+    assert(timer_alerts==0);
+    snapshot("timer-running");
+    key(KEY_A,false); /* Pause. */
+    uint16_t timer_panel[sizeof(panel)/sizeof(panel[0])];
+    memcpy(timer_panel,panel,sizeof(panel));
+    now+=100000; frame();
+    assert(!memcmp(timer_panel,panel,sizeof(panel)) && timer_alerts==0);
+    snapshot("timer-paused");
+    key(KEY_A,false); /* Resume. */
+    key(KEY_B,false); /* Countdown continues on the home screen. */
+    now+=10000; frame();
+    assert(timer_alerts==1 && alert_sounding);
+    now+=4000; frame(); assert(timer_alerts==1 && !alert_sounding);
+    key(KEY_A,false); /* Reopen Timer after expiration. */
+    snapshot("timer-finished");
+    key(KEY_DOWN,false); key(KEY_A,false); /* Reset. */
+    assert(timer_alerts==1 && !alert_sounding);
+    key(KEY_UP,false); key(KEY_UP,false); /* Duration row. */
+    memcpy(timer_panel,panel,sizeof(panel));
+    key(KEY_A,false); key(KEY_UP,false); key(KEY_B,false); /* Cancel edit. */
+    assert(!memcmp(timer_panel,panel,sizeof(panel)));
+    key(KEY_B,false); key(KEY_RIGHT,false);
+    key(KEY_A,false); /* Home -> Stopwatch */
+    snapshot("stopwatch-ready");
+    key(KEY_A,false); /* Start. */
+    snapshot("stopwatch-running");
+    key(KEY_A,false); /* Pause. */
+    uint16_t watch_panel[sizeof(panel)/sizeof(panel[0])];
+    memcpy(watch_panel,panel,sizeof(panel));
+    now+=100000; frame(); assert(!memcmp(watch_panel,panel,sizeof(panel)));
+    snapshot("stopwatch-paused");
+    key(KEY_A,false); key(KEY_B,false); /* Resume, then leave. */
+    now+=10000; frame();
+    key(KEY_A,false); /* Reopen: elapsed time advanced in the background. */
+    assert(memcmp(watch_panel+LCD_WIDTH*28,panel+LCD_WIDTH*28,LCD_WIDTH*24*sizeof(panel[0])));
+    snapshot("stopwatch-background");
+    memcpy(watch_panel,panel,sizeof(panel));
+    key(KEY_B,false); key(KEY_LEFT,false); key(KEY_A,false); /* Open Timer. */
+    key(KEY_A,false); key(KEY_B,false); /* Start countdown; stopwatch also keeps running. */
+    key(KEY_RIGHT,false); key(KEY_A,false); /* Return to Stopwatch. */
+    now+=10000; frame();
+    assert(timer_alerts==2);
+    assert(memcmp(watch_panel+LCD_WIDTH*28,panel+LCD_WIDTH*28,LCD_WIDTH*24*sizeof(panel[0])));
+    key(KEY_A,false); /* Pause stopwatch. */
+    key(KEY_DOWN,false); key(KEY_A,false); /* Reset. */
+    memcpy(watch_panel,panel,sizeof(panel));
+    now+=10000; frame(); assert(!memcmp(watch_panel,panel,sizeof(panel)) && timer_alerts==2);
+    snapshot("stopwatch-reset");
+    key(KEY_B,false); key(KEY_RIGHT,false);
+    key(KEY_A,false); /* Home -> Settings */
     snapshot("appearance");
-    key(KEY_DOWN,false); key(KEY_A,false); /* Animate off */
-    assert(!appearance_params()->style.animate && stored_size);
+    key(KEY_A,false); /* First row: Animate off */
+    assert(!appearance_params()->style.animate && stored_size && stored[0]==2);
+    key(KEY_DOWN,false); key(KEY_A,false); /* Home as, above Pages */
+    key(KEY_DOWN,false); key(KEY_A,false); /* Tile -> Grid */
+    assert(appearance_home_layout()==TM_MENU_GRID);
     key(KEY_DOWN,false); key(KEY_A,false); /* Pages choice */
     key(KEY_UP,false); key(KEY_A,false); /* Cascade -> Slide */
     assert(appearance_params()->style.transition==TM_TRANSITION_SLIDE);
     key(KEY_DOWN,false); key(KEY_A,false); /* Highlight */
     key(KEY_DOWN,false); key(KEY_A,false);
     assert(appearance_params()->style.highlight==TM_HIGHLIGHT_FRAME);
-    key(KEY_DOWN,false); key(KEY_A,false); /* Switches */
-    key(KEY_UP,false); key(KEY_A,false);
-    assert(appearance_params()->style.switch_look==TM_SWITCH_LOOK_CHECKBOX);
-    key(KEY_DOWN,false); key(KEY_A,false); /* Home as */
-    key(KEY_DOWN,false); key(KEY_A,false); /* Tile -> Grid */
-    assert(appearance_home_layout()==TM_MENU_GRID);
     key(KEY_DOWN,false); key(KEY_A,false); /* Rounded off */
     assert(appearance_params()->style.radius==0);
     key(KEY_DOWN,false); key(KEY_A,false); /* Full row off */
@@ -206,7 +300,7 @@ int main(int argc, char **argv) {
     appearance_load(); /* Simulated restart. */
     assert(appearance_home_layout()==TM_MENU_GRID);
     assert(!memcmp(&saved,appearance_params(),sizeof(saved)));
-    key(KEY_B,false); /* Appearance -> home */
+    key(KEY_B,false); /* Settings -> home */
     snapshot("home-grid");
     assert(appearance_save(&saved,TM_MENU_ICON_LIST)); settle();
     snapshot("home-list");
@@ -218,7 +312,7 @@ int main(int argc, char **argv) {
     /* Classic/default presets and failed writes retain usable live settings. */
     appearance_app.enter();
     for(int i=0;i<150;i++) { now+=10; appearance_app.draw(); }
-    for(int i=0;i<11;i++) { appearance_app.input(KEY_DOWN); now+=10; appearance_app.draw(); }
+    for(int i=0;i<9;i++) { appearance_app.input(KEY_DOWN); now+=10; appearance_app.draw(); }
     appearance_app.input(KEY_A); appearance_app.draw();
     assert(!appearance_params()->style.animate && appearance_params()->style.radius==0);
     appearance_app.input(KEY_DOWN); appearance_app.draw();

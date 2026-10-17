@@ -26,7 +26,7 @@ jobs:
       - name: Check out sibling UI libraries
         run: |
           git clone https://github.com/lsongdev/tinymenu.git ../tinymenu
-          git -C ../tinymenu checkout 8bc853ffdb0e2f298b2080f7285ec65b1afe50f0
+          git -C ../tinymenu checkout 076a0ba23c5fa63e14c737a14f823cf0ffe8e1e6
           git clone https://github.com/lsongdev/tinybutton.git ../tinybutton
           git -C ../tinybutton checkout e733115232fa535daed50a9b701b01c90ed1690b
 

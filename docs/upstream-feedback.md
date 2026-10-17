@@ -2,7 +2,7 @@
 
 记录实际接入 tinymenu / tinybutton 时的 API 与开发体验问题。已确认行为与改进建议分开；没有最小复现或源码依据的推测不作为 bug。
 
-验证环境：XiaoMiao ESP32 / ST7735 160×128，纯 C 业务层。本次验证 tinymenu `8bc853f`、tinybutton `e733115`；列表初始化及 flush 契约问题最初在 tinymenu `a541d75` 接入时发现，并在当前版本源码中复核。日期：2026-10-16。
+验证环境：XiaoMiao ESP32 / ST7735 160×128，纯 C 业务层。本次验证 tinymenu `076a0ba`、tinybutton `e733115`；列表初始化及 flush 契约问题最初在 tinymenu `a541d75` 接入时发现，并在当前版本源码中复核。日期：2026-10-17。
 
 ## TM-001：重复初始化列表时，选择坐标残留
 
@@ -36,6 +36,22 @@
 - 当前行为：暂停后可以回看历史，但不能一边冻结视窗一边继续记录；暂停期间调用 push 也不会更新数据。
 - 本项目处理：A 暂停时暂停页面采样；A 恢复后继续采样，与当前库语义一致。
 - 上游建议：文档区分“停止采集”和“暂停视窗跟随”；若增加后台记录能力，分别提供 recording / follow 状态，并定义缓冲被覆盖时历史视窗的行为。
+
+## TM-005：相邻工作区的未提交 API 变更使固件无法构建
+
+- **类型：已确认的接入行为／开发体验建议，不作为上游缺陷。** 日期：2026-10-17。
+- 触发条件：本项目使用 `symlink://../tinymenu`，相邻仓库基于 `8bc853f` 的未提交修改删除了 `tm_style.switch_look` 和 `TM_SWITCH_LOOK_SWITCH`。本项目 `appearance.c` 与 `appearance_app.c` 仍使用这些接口。
+- 证据／最小复现：在该工作区执行 `make flash`，编译器报告 `tm_style has no member named switch_look` 和 `TM_SWITCH_LOOK_SWITCH undeclared`；`git -C ../tinymenu show 076a0ba -- src/core/tm_ui.h` 可定位接口删除，`src/pages/tm_list.c` 已改用直接绘制开关的方式。
+- 本次处理：首次构建时使用 `8bc853f` 独立副本；用户确认采用新 API 后，直接迁移到已发布的 `076a0ba`：移除 Switches 外观选项及保存字段，配置记录版本升为 2（旧记录回退默认值），同步 CI 固定提交与 UI 测试。开关行由 `TM_OPTION_SWITCH` 固定绘制开关，确认行由 `TM_OPTION_CHECK` 绘制选框。未修改相邻仓库。
+- 上游建议：记录外观开关 API 的删除及迁移方式；相邻库协同开发时提供固定提交的构建入口，便于应用修改与库 API 修改分别验证，不要求保留旧 API。
+
+## TM-006：数字弹窗的可选位数固定为八位
+
+- **类型：已确认的界面设计取舍／易用性建议，不作为 bug。** 日期：2026-10-17，tinymenu `076a0ba`。
+- 触发条件：Timer 用 `tm_digit_popup_init()` 编辑 1–5999 秒。弹窗始终显示八位数字，左右键也能选中超出该范围的高位；修改这些高位会被范围检查拒绝。
+- 源码依据：`src/popups/tm_digit_popup.c` 的 `tm_digit_popup_in_init()` 按八位计算宽度，`tm_digit_popup_move_digit()` 允许 `selected_digit` 达到 7，`tm_digit_popup_change_digit()` 单独校验 min/max。
+- 本项目处理：保留原生按位编辑，明确标注 Seconds；使用 `tm_page_set_auto_input()` 与公开的选位／改值函数，让 A 保存、B 取消，进入弹窗后开启当前数字高亮。大步调整可直接选中十位／百位，无需逐秒长按。
+- 上游建议：支持按 min/max 自动确定有效位数，或提供显式位数配置，同时限制左右键只选中有效位。
 
 ## tinybutton
 

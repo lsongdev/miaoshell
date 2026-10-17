@@ -9,7 +9,7 @@ static unsigned revision;
 
 /* Store fields, not tinymenu's structs, so padding and enum widths stay private. */
 typedef struct {
-    uint8_t version, animate, transition, highlight, switches, layout, radius, full_row, wrap;
+    uint8_t version, animate, transition, highlight, layout, radius, full_row, wrap;
     uint8_t dim[TM_POPUP_BLUR_COUNT];
     uint16_t motion[TM_ANI_COUNT];
 } appearance_record;
@@ -40,16 +40,15 @@ void appearance_load(void)
     size_t size = sizeof(record);
     esp_err_t err = nvs_get_blob(handle, "style", &record, &size);
     nvs_close(handle);
-    if (err != ESP_OK || size != sizeof(record) || record.version != 1 ||
+    if (err != ESP_OK || size != sizeof(record) || record.version != 2 ||
         record.animate > 1 || record.transition > TM_TRANSITION_CASCADE ||
-        record.highlight > TM_HIGHLIGHT_CORNERS || record.switches > TM_SWITCH_LOOK_SWITCH ||
+        record.highlight > TM_HIGHLIGHT_CORNERS ||
         record.layout > TM_MENU_ICON_LIST || record.full_row > 1 || record.wrap > 1) return;
     for (int i = 0; i < TM_POPUP_BLUR_COUNT; i++) if (record.dim[i] > TM_BLUR_4) return;
     for (int i = 0; i < TM_ANI_COUNT; i++) if (record.motion[i] > 500) return;
     params.style.animate = record.animate;
     params.style.transition = record.transition;
     params.style.highlight = record.highlight;
-    params.style.switch_look = record.switches;
     params.style.radius = record.radius;
     params.style.highlight_width = record.full_row ? TM_HIGHLIGHT_FULL_ROW : TM_HIGHLIGHT_FIT_TEXT;
     for (int i = 0; i < TM_LOOP_COUNT; i++) params.loop_param[i] = record.wrap;
@@ -65,8 +64,8 @@ bool appearance_save(const tm_ui_params *next, tm_menu_layout layout)
     initialized = true;
     revision++;
     appearance_record record = {
-        .version = 1, .animate = params.style.animate, .transition = params.style.transition,
-        .highlight = params.style.highlight, .switches = params.style.switch_look,
+        .version = 2, .animate = params.style.animate, .transition = params.style.transition,
+        .highlight = params.style.highlight,
         .layout = layout, .radius = params.style.radius,
         .full_row = params.style.highlight_width == TM_HIGHLIGHT_FULL_ROW,
         .wrap = params.loop_param[TM_LOOP_LIST],

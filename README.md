@@ -4,7 +4,7 @@
 
 ## 菜单与按键
 
-开机先显示启动画面和固件版本。主页参考 tinymenu 的 XiaoMiao demo：30×30 图标横向排列，方向键切换，A 进入，MQTT 图标下方显示当前状态。界面只有顶部状态栏和内容区，不显示按键提示；状态栏居中显示时间，NTP 校时前不显示。操作反馈在屏幕底部临时显示 3 秒。短按 B 返回；应用中长按 B 约 800 ms 回主页。文本编辑中短按 B 取消；有未保存修改时，再按一次 B 丢弃，长按 B 退出应用。MQTT 正在运行时，在 MQTT 页面长按 B 取消连接／断开会话；已连接时也可选择 `Disconnect`。
+开机先显示启动画面和固件版本。主页参考 tinymenu 的 XiaoMiao demo：30×30 图标横向排列，方向键切换，A 进入。MQTT、Morse 和 Games 分别使用消息分发节点、电键和手柄图标。界面只有顶部状态栏和内容区，不显示按键提示；状态栏居中显示时间，NTP 校时前不显示。操作反馈在屏幕底部临时显示 3 秒。短按 B 返回；应用中长按 B 约 800 ms 回主页。文本编辑中短按 B 取消；有未保存修改时，再按一次 B 丢弃，长按 B 退出应用。MQTT 正在运行时，在 MQTT 页面长按 B 取消连接／断开会话；已连接时也可选择 `Disconnect`。
 
 | 应用 | 功能 |
 | --- | --- |
@@ -15,10 +15,13 @@
 | Morse | 摩尔斯电码：A 键当电键练习并实时解码（左键删除、右键清空）；编辑消息并以 5–30 WPM 由蜂鸣器播放；A–Z、0–9 码表 |
 | Games | 贪吃蛇（方向键控制，A 暂停）和 2048（方向键滑动，结束后 A 重开），最高分保存在 NVS |
 | MQTT | 编辑连接参数、连接 MQTT 3.1.1、QoS 1 发布 |
+| Clock | UTC+8 数字时钟、秒数、日期与星期；联网后自动校时，断网后继续计时 |
+| Timer | 1 秒–99 分 59 秒倒计时，开始／暂停／恢复／重置，后台继续计时，到时提示并鸣响 3 秒 |
+| Stopwatch | 独立正计时，显示时／分／秒及百分之一秒，开始／暂停／继续／重置，退出后继续计时，最长 99:59:59.99 |
 | Settings | 全局外观设置 |
 | About（主页最后） | 固件版本、SDK、显示屏、芯片、内存、Flash、运行时间与电池状态 |
 
-电池没有确认的 ADC 接线，状态栏显示问号，不估算电量。指南针和陀螺仪仍未加入菜单，C 版 MPU6050／HMC5883L 驱动保留在 src/hal/motion.*，供确认硬件后启用。
+板子未提供电池检测手段，状态栏不显示电池图标或电量。指南针和陀螺仪仍未加入菜单，C 版 MPU6050／HMC5883L 驱动保留在 src/hal/motion.*，供确认硬件后启用。
 
 ## 光照与温度曲线
 
@@ -35,7 +38,7 @@ Light 和 Temp 使用 tinymenu 原生 wave 页面，每 250 ms 采样一次。�
 进入 `Settings` 后，选项与 tinymenu XiaoMiao demo 的 Style 页面一致：
 
 - `Animate`、`Pages`（Fade / Slide / Cascade）、`Highlight`（Fill / Frame / Corners）。
-- `Switches`（Checkbox / Switch）、`Home as`（Tile / Grid / List，List 为图标列表）。
+- `Home as`（Tile / Grid / List，List 为图标列表）。开关行固定使用 Switch 样式，确认选框使用 Checkbox。
 - `Rounded`、`Full row`、`Wrap around`（同时控制主页、应用列表和选择弹窗）。
 - `Popup dim`（五档遮罩）、`Motion ms`（0–500 ms，25 ms 步进）。
 - `Classic look` 与 `Default look` 两套预设；保留当前主页布局。
@@ -100,7 +103,7 @@ Projects/
   tinybutton/
 ```
 
-PlatformIO 通过 `symlink://../tinymenu` 和 `symlink://../tinybutton` 直接构建本地源码。当前验证版本为 tinymenu `8bc853f`、tinybutton `e733115`；前者包含 `tm_text_input_popup.secret` 密码掩码支持。CI 检出这两个固定版本的相邻仓库。
+PlatformIO 通过 `symlink://../tinymenu` 和 `symlink://../tinybutton` 直接构建本地源码。当前验证版本为 tinymenu `076a0ba`、tinybutton `e733115`；前者包含 `tm_text_input_popup.secret` 密码掩码支持。CI 检出这两个固定版本的相邻仓库。
 
 主页使用与 demo 相同的图标磁贴布局；Wi-Fi、MQTT、Morse 和 Games 使用原生列表。启用默认动画、选择高亮、长文字滚动和 LCD 配色，按真实帧间隔推进动画。1 位帧缓冲在 UI 层展开为 RGB565，再与状态栏和专用彩色画面合成，屏幕驱动仍仅发送变化行。文本编辑使用字符滚轮：上／下选择字符，A 插入，左／右移动光标；滚轮首尾有保存、移动光标、删除操作。所有可打印 ASCII 字符均可输入，密码内容始终显示为 `*`。
 

@@ -5,6 +5,8 @@
 #include "../src/ui/input.h"
 #include "../src/hal/sensor_math.h"
 #include "../src/services/morse.h"
+#include "../src/services/countdown.h"
+#include "../src/services/stopwatch.h"
 #include "../src/games/snake.h"
 #include "../src/games/twenty48.h"
 static void connect(wifi_policy_t *p, uint32_t now) {
@@ -356,10 +358,64 @@ static void t48_rules(void) {
         for (int r=0;r<4;r++) for (int col=0;col<4;col++) assert(g.tiles[r][col]<=17);
     }
 }
+static void countdown_rules(void) {
+    countdown_t t; countdown_init(&t);
+    assert(t.state==COUNTDOWN_READY && t.remaining_ms==300000);
+    assert(!countdown_set(&t,0) && !countdown_set(&t,COUNTDOWN_MAX_SECONDS+1));
+    assert(countdown_set(&t,10));
+    countdown_start(&t,100);
+    assert(!countdown_set(&t,20));
+    assert(!countdown_tick(&t,1100) && t.remaining_ms==9000);
+    countdown_start(&t,2100); /* Repeated start must not postpone the countdown. */
+    assert(!countdown_pause(&t,2600));
+    assert(t.state==COUNTDOWN_PAUSED && t.remaining_ms==7500);
+    assert(!countdown_tick(&t,1000000) && t.remaining_ms==7500);
+    assert(!countdown_set(&t,1));
+    countdown_start(&t,1000000);
+    assert(!countdown_tick(&t,1007499) && t.remaining_ms==1);
+    assert(countdown_tick(&t,1007500) && t.state==COUNTDOWN_FINISHED);
+    assert(!countdown_tick(&t,1007501));
+    countdown_start(&t,2000000);
+    assert(t.remaining_ms==10000 && t.state==COUNTDOWN_RUNNING);
+    countdown_reset(&t); assert(t.remaining_ms==10000 && t.state==COUNTDOWN_READY);
+    assert(countdown_set(&t,COUNTDOWN_MAX_SECONDS));
+    countdown_start(&t,UINT32_MAX-100);
+    assert(!countdown_tick(&t,899) && t.remaining_ms==COUNTDOWN_MAX_SECONDS*1000-1000);
+    assert(countdown_tick(&t,COUNTDOWN_MAX_SECONDS*1000+899)); /* Delayed loop, across wrap. */
+    countdown_reset(&t); assert(countdown_set(&t,1));
+    countdown_start(&t,0); assert(countdown_pause(&t,1001));
+    assert(t.state==COUNTDOWN_FINISHED && !countdown_tick(&t,1002));
+}
+static void stopwatch_rules(void) {
+    stopwatch_t w; stopwatch_init(&w);
+    assert(w.state==STOPWATCH_READY && w.elapsed_ms==0);
+    stopwatch_tick(&w,9999); assert(w.elapsed_ms==0);
+    stopwatch_start(&w,100);
+    stopwatch_tick(&w,1100); assert(w.elapsed_ms==1000);
+    stopwatch_start(&w,1200); /* Repeated start preserves the last tick. */
+    stopwatch_pause(&w,1355);
+    assert(w.state==STOPWATCH_PAUSED && w.elapsed_ms==1255);
+    stopwatch_pause(&w,8000); stopwatch_tick(&w,9000); assert(w.elapsed_ms==1255);
+    stopwatch_start(&w,9000); stopwatch_tick(&w,9745); assert(w.elapsed_ms==2000);
+    stopwatch_pause(&w,9754); assert(w.elapsed_ms==2009);
+    stopwatch_reset(&w); assert(w.state==STOPWATCH_READY && w.elapsed_ms==0);
+    stopwatch_start(&w,UINT32_MAX-50); stopwatch_tick(&w,49);
+    assert(w.elapsed_ms==100 && w.state==STOPWATCH_RUNNING);
+    w.elapsed_ms=STOPWATCH_MAX_MS-5;
+    stopwatch_tick(&w,59);
+    assert(w.elapsed_ms==STOPWATCH_MAX_MS && w.state==STOPWATCH_LIMIT);
+    stopwatch_start(&w,1000); stopwatch_tick(&w,2000);
+    assert(w.elapsed_ms==STOPWATCH_MAX_MS && w.state==STOPWATCH_LIMIT);
+    stopwatch_reset(&w); stopwatch_start(&w,3000); stopwatch_tick(&w,3010);
+    assert(w.elapsed_ms==10 && w.state==STOPWATCH_RUNNING);
+    stopwatch_reset(&w); stopwatch_tick(&w,4000); assert(w.elapsed_ms==0);
+}
 int main(void) {
     credentials(); scan_results(); scan_connection_race(); pause_and_switch(); retry_and_auth();
     timeouts_and_rollover(); switch_during_scan(); auth_budget_is_consecutive();
     randomized_interleavings(); sensor_math(); input_buttons();
     morse_table(); morse_keyer(); morse_player(); snake_rules(); t48_rules();
+    countdown_rules();
+    stopwatch_rules();
     puts("C Wi-Fi policy, credential, button, navigation, Morse and game tests passed");
 }

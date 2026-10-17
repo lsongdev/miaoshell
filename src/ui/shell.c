@@ -16,7 +16,7 @@
 
 static const app_t *const apps[] = {
     &wifi_app, &light_app, &thermometer_app, &sound_app, &morse_app,
-    &games_app, &mqtt_app, &appearance_app, &about_app,
+    &games_app, &mqtt_app, &clock_app, &timer_app, &stopwatch_app, &appearance_app, &about_app,
 };
 #define APP_COUNT ((int)(sizeof(apps) / sizeof(apps[0])))
 
@@ -245,6 +245,9 @@ void shell_tick(void)
     uint32_t now = hardware_millis();
     wifi_manager_snapshot(&wifi);
     clock_update(wifi.policy.state == NET_ONLINE);
+    for (int i = 0; i < APP_COUNT; i++)
+        if (apps[i]->background_tick) apps[i]->background_tick(now);
+    buzzer_tick(now);
     if (active && active->tick) active->tick(now);
     bool input = false;
     buttons_poll(now, on_input, &input);

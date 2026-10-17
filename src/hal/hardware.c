@@ -44,12 +44,24 @@ void buttons_poll(uint32_t now, input_handler_t handler, void *user) {
 }
 bool button_pressed(shell_key_t key) { return input_pressed(&input,key); }
 int button_pin(shell_key_t key) { return (unsigned)key<KEY_NONE ? pins[key] : -1; }
-void buzzer_play(int frequency) {
+static int requested_tone, applied_tone;
+static bool alert_active;
+static uint32_t alert_started;
+void buzzer_tick(uint32_t now) {
+    uint32_t elapsed=now-alert_started;
+    if (alert_active && elapsed>=3000) alert_active=false;
+    int frequency=alert_active ? (elapsed%500<200 ? 2000 : 0) : requested_tone;
+    if (frequency==applied_tone) return;
+    applied_tone=frequency;
+    if (!frequency) { ledc_stop(LEDC_LOW_SPEED_MODE,LEDC_CHANNEL_0,0); return; }
     ledc_set_freq(LEDC_LOW_SPEED_MODE,LEDC_TIMER_0,frequency);
     ledc_set_duty(LEDC_LOW_SPEED_MODE,LEDC_CHANNEL_0,128);
     ledc_update_duty(LEDC_LOW_SPEED_MODE,LEDC_CHANNEL_0);
 }
-void buzzer_stop(void) { ledc_stop(LEDC_LOW_SPEED_MODE,LEDC_CHANNEL_0,0); }
+void buzzer_play(int frequency) { requested_tone=frequency; buzzer_tick(hardware_millis()); }
+void buzzer_stop(void) { requested_tone=0; buzzer_tick(hardware_millis()); }
+void buzzer_alert(void) { alert_started=hardware_millis(); alert_active=true; buzzer_tick(alert_started); }
+void buzzer_alert_stop(void) { alert_active=false; buzzer_tick(hardware_millis()); }
 sensor_reading_t sensor_read(bool thermistor) {
     sensor_reading_t r={.celsius=NAN}; int raw_total=0,mv_total=0;
     for (int i=0;i<8;i++) {
@@ -75,8 +87,13 @@ void clock_update(bool online) {
         esp_sntp_init(); started=true;
     }
 }
-bool clock_text(char out[6]) {
+bool clock_read(struct tm *out) {
     time_t now=time(NULL);
-    if (now<1704067200) { out[0]=0; return false; }
-    struct tm local; localtime_r(&now,&local); strftime(out,6,"%H:%M",&local); return true;
+    if (now<1704067200) return false;
+    return localtime_r(&now,out)!=NULL;
+}
+bool clock_text(char out[6]) {
+    struct tm local;
+    if (!clock_read(&local)) { out[0]=0; return false; }
+    strftime(out,6,"%H:%M",&local); return true;
 }

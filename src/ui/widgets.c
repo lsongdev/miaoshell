@@ -10,18 +10,14 @@ void ui_status_bar(const char *title, const char *clock, int signal_bars)
 {
     display_fill_rect(0, 0, LCD_WIDTH, UI_STATUS_H - 1, COLOR_SURFACE);
     display_hline(0, UI_STATUS_H - 1, LCD_WIDTH, COLOR_DIVIDER);
-    int title_end = 125;
+    int title_end = 140;
     if (clock) {
         int x = (LCD_WIDTH - display_text_width(clock, 1)) / 2;
         display_text(x, 4, COLOR_TEXT, 1, clock);
         title_end = x - 4;
     }
     display_text_fit(5, 4, title_end - 5, COLOR_TEXT, 1, title);
-    ui_signal_icon(129, 3, signal_bars, COLOR_ACCENT, COLOR_DIVIDER);
-    /* No battery sense line is wired, so the level is shown as unknown. */
-    display_rect(144, 3, 11, 9, COLOR_MUTED);
-    display_fill_rect(155, 5, 2, 5, COLOR_MUTED);
-    display_text(147, 4, COLOR_MUTED, 1, "?");
+    ui_signal_icon(144, 3, signal_bars, COLOR_ACCENT, COLOR_DIVIDER);
 }
 
 void ui_toast(const char *message)

@@ -1,5 +1,6 @@
 #pragma once
 #include <tinymenu.h>
+#include "custom_icons.h"
 /* 30x30 icons from tinymenu/examples/demo/tm_demo.c. */
 static const tm_icon demo_icons[] = { // in HOME_* order
     {
@@ -125,5 +126,5 @@ static const tm_icon demo_icons[] = { // in HOME_* order
 };
 static const uint8_t *const app_icons[] = {
     demo_icons[2], demo_icons[0], demo_icons[3], demo_icons[1],
-    demo_icons[10], demo_icons[8], demo_icons[11], demo_icons[4], demo_icons[5],
+    morse_icon, games_icon, mqtt_icon, demo_icons[6], timer_icon, stopwatch_icon, demo_icons[4], demo_icons[5],
 };

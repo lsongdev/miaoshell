@@ -20,10 +20,11 @@ typedef struct {
     bool (*back_long)(void);         /* Return true to consume a long B press. */
     void (*draw)(void);              /* Content area and footer. */
     const char *(*badge)(void);      /* Short state shown in the home menu. */
+    void (*background_tick)(uint32_t now); /* Every loop, including while closed. */
 } app_t;
 
 extern const app_t wifi_app, light_app, thermometer_app, sound_app, morse_app,
-    games_app, buttons_app, mqtt_app, about_app, appearance_app;
+    games_app, buttons_app, mqtt_app, clock_app, timer_app, stopwatch_app, about_app, appearance_app;
 
 typedef void (*shell_edit_done_t)(const char *value);
 
