@@ -113,7 +113,7 @@ static void done(const char *value) {
 }
 static void chained(const char *value) {
     done(value);
-    shell_edit("Password", "", 63, true, done);
+    shell_edit("Password", "", 63, done);
 }
 static void snapshot(const char *name) {
     char path[512];
@@ -139,26 +139,22 @@ int main(int argc, char **argv) {
     /* Scroll to the end, back to the first item and enter. */
     key(KEY_UP,false); key(KEY_DOWN,false); key(KEY_RIGHT,false); key(KEY_A,false);
     assert(entered==1);
-    shell_edit("Name", "", 3, false, chained); settle();
+    shell_edit("Name", "", 3, chained); settle();
     key(KEY_A,false); /* insert a */
-    key(KEY_DOWN,false); /* a -> delete -> right -> left -> save */
-    key(KEY_DOWN,false); key(KEY_DOWN,false); key(KEY_DOWN,false);
+    key(KEY_UP,false); key(KEY_LEFT,false); /* wrap to controls, then OK */
     key(KEY_A,false);
     assert(committed==1 && !strcmp(result,"a"));
     /* A completion opened the password editor; short B cancels just that editor. */
     key(KEY_B,false); assert(left==0 && committed==1);
-    shell_edit("Password", "alpha", 63, true, done); settle();
-    uint16_t masked[sizeof(panel)/sizeof(panel[0])]; memcpy(masked,panel,sizeof(panel));
+    shell_edit("Password", "alpha", 63, done); settle();
+    uint16_t first[sizeof(panel)/sizeof(panel[0])]; memcpy(first,panel,sizeof(panel));
     snapshot("password");
-    shell_edit("Password", "bravo", 63, true, done); settle();
-    assert(!memcmp(masked,panel,sizeof(panel))); /* equal lengths conceal all characters */
-    shell_edit("Password", "bravo", 63, false, done); settle();
-    assert(memcmp(masked,panel,sizeof(panel)));
-    /* Dirty text requires two B clicks to discard, with no commit. */
+    shell_edit("Password", "bravo", 63, done); settle();
+    assert(memcmp(first,panel,sizeof(panel))); /* Passwords are shown as plain text. */
+    /* Discard changed text with B, without closing the app or committing. */
     key(KEY_A,false); key(KEY_B,false); assert(left==0 && committed==1);
-    key(KEY_B,false); assert(left==0 && committed==1);
     /* Long B exits an editor and its app in one action. */
-    shell_edit("Name", "draft", 10, false, done);
+    shell_edit("Name", "draft", 10, done);
     key(KEY_B,true); assert(left==1 && committed==1);
     key(KEY_A,false); assert(entered==2);
     key(KEY_B,false); assert(left==2);

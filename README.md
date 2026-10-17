@@ -1,6 +1,6 @@
 # XiaoMiao Shell
 
-学而思小喵掌机固件，保留 PlatformIO / Arduino-ESP32 框架。业务逻辑、屏幕驱动、Wi-Fi 和 MQTT 服务使用 C；菜单和文本输入使用相邻的 tinymenu C 库，按键使用 tinybutton C 状态机；main.cpp 仅把 Arduino 的 setup() / loop() 转交给 firmware.c 的 firmware_init() / firmware_loop()。已移除 Adafruit C++ 和 OledMenu 依赖。ST7735 的位图字体保留 Adafruit GFX 的 BSD 授权，见 LICENSE.font。
+学而思小喵掌机固件，保留 PlatformIO / Arduino-ESP32 框架。业务逻辑、屏幕驱动、Wi-Fi 和 MQTT 服务使用 C；菜单使用相邻的 tinymenu C 库，文本输入使用项目自带矩阵键盘，按键使用 tinybutton C 状态机；main.cpp 仅把 Arduino 的 setup() / loop() 转交给 firmware.c 的 firmware_init() / firmware_loop()。已移除 Adafruit C++ 和 OledMenu 依赖。ST7735 的位图字体保留 Adafruit GFX 的 BSD 授权，见 LICENSE.font。
 
 ## 菜单与按键
 
@@ -47,7 +47,7 @@ Light 和 Temp 使用 tinymenu 原生 wave 页面，每 250 ms 采样一次。�
 
 ## Wi-Fi
 
-Wi-Fi 页面全部由同一个 tinymenu 列表渲染（包含忘记网络的确认页）。顶部用网络名和标记合并显示连接概况；已连接且有 IP 时才显示地址行，离线时改为断开或失败原因。没有网络信息时仅显示 `Not connected`，没有保存网络时隐藏 `Forget`。省去 Status / IP / Wi-Fi 等重复标签和空值占位。
+Wi-Fi 页面全部由同一个 tinymenu 列表渲染（包含忘记网络的确认页）。顶部用网络名和标记合并显示连接概况；已连接且有 IP 时才显示地址行，离线时改为断开或失败原因。没有网络信息时仅显示 `Not connected`，没有保存网络时隐藏 `Forget`。省去 Status / IP / Wi-Fi 等重复标签和空值占位。连接请求、密码校验、扫描失败、队列繁忙和忘记网络的提示均显示在对应菜单行，不使用浮动提示条；后台连接状态更新后替换临时连接提示。
 
 点击 `Scan` 才请求一次异步扫描，扫描完成后原地显示热点与 RSSI（dBm），当前连接的网络不会在结果中重复出现。连接／获取 IP 期间扫描排队，不打断连接；扫描期间直接将菜单行改为 `Scanning...` 或 `Scan queued...`。重复点击不增加请求。开放网络点击即连接，加密网络通过密码编辑器连接；`*` 表示加密，`N/A` 表示不支持的认证方式。
 
@@ -69,7 +69,7 @@ Wi-Fi 由一个 FreeRTOS 任务独占管理，UI 只提交命令并读取加锁�
 
 先连接 Wi-Fi，再打开 MQTT。默认 broker.emqx.io:1883，Topic 为 test，Message 为 hi。服务器、端口、用户名、密码、Topic 和 Message 通过单个配置 blob 保存，兼容读取旧表单字段；写入失败会在页面提示。
 
-连接与断开在独立任务执行，使用 Arduino-ESP32 自带 SDK 的 C MQTT 客户端处理协议、keepalive 和断线恢复。发布采用 QoS 1，Publish 菜单行在等待 PUBACK 时显示 `Waiting for ACK`，确认后显示 `ACK received`；命令队列和 outbox 有容量上限。Topic 不支持通配符。本页面使用 TCP，没有 TLS。Wi-Fi 与 MQTT 密码均掩码显示。MQTT 内容区全部使用菜单渲染：连接进度和错误显示在 Connect / Cancel 行，已连接时以 broker 地址和 `+` 标记显示会话，发布状态显示在 Publish 行，不再单独绘制顶部状态区和分割线。
+连接与断开在独立任务执行，使用 Arduino-ESP32 自带 SDK 的 C MQTT 客户端处理协议、keepalive 和断线恢复。发布采用 QoS 1，Publish 菜单行在等待 PUBACK 时显示 `Waiting for ACK`，确认后显示 `ACK received`；命令队列和 outbox 有容量上限。Topic 不支持通配符。本页面使用 TCP，没有 TLS。Wi-Fi 与 MQTT 编辑器均明文显示输入内容。MQTT 内容区全部使用菜单渲染：连接进度和错误显示在 Connect / Cancel 行，已连接时以 broker 地址和 `+` 标记显示会话，发布状态显示在 Publish 行，不再单独绘制顶部状态区和分割线。
 
 设备取得 IP 后通过 NTP 校时，时区 UTC+8；同步前状态栏不显示时间，断网后继续计时。
 
@@ -103,9 +103,9 @@ Projects/
   tinybutton/
 ```
 
-PlatformIO 通过 `symlink://../tinymenu` 和 `symlink://../tinybutton` 直接构建本地源码。当前验证版本为 tinymenu `076a0ba`、tinybutton `e733115`；前者包含 `tm_text_input_popup.secret` 密码掩码支持。CI 检出这两个固定版本的相邻仓库。
+PlatformIO 通过 `symlink://../tinymenu` 和 `symlink://../tinybutton` 直接构建本地源码。当前验证版本为 tinymenu `076a0ba`、tinybutton `e733115`。CI 检出这两个固定版本的相邻仓库。
 
-主页使用与 demo 相同的图标磁贴布局；Wi-Fi、MQTT、Morse 和 Games 使用原生列表。启用默认动画、选择高亮、长文字滚动和 LCD 配色，按真实帧间隔推进动画。1 位帧缓冲在 UI 层展开为 RGB565，再与状态栏和专用彩色画面合成，屏幕驱动仍仅发送变化行。文本编辑使用字符滚轮：上／下选择字符，A 插入，左／右移动光标；滚轮首尾有保存、移动光标、删除操作。所有可打印 ASCII 字符均可输入，密码内容始终显示为 `*`。
+主页使用与 demo 相同的图标磁贴布局；Wi-Fi、MQTT、Morse 和 Games 使用原生列表。启用默认动画、选择高亮、长文字滚动和 LCD 配色，按真实帧间隔推进动画。1 位帧缓冲在 UI 层展开为 RGB565，再与状态栏和专用彩色画面合成，屏幕驱动仍仅发送变化行。文本编辑复用原有独立 C 键盘状态机：4×10 字符矩阵，方向键循环移动，A 选择，B 取消编辑，长按 B 返回主页。底行提供 abc（大小写切换）、123（符号切换）、Space、Del、OK；支持所有可打印 ASCII 字符，明文显示末尾内容、光标和字符计数。
 
 按键由 tinybutton 以 15 ms 消抖，方向键和 A 在按下时响应，B 在短按释放或长按 800 ms 时响应；方向键按住 400 ms 后每 110 ms 连续移动，与 demo 一致。B 按住期间屏蔽其他按键。
 
@@ -151,6 +151,6 @@ make test
 pio run -e xiaomiao
 ```
 
-GitHub Actions 执行固件构建和上述检查。测试覆盖凭据边界、扫描／连接互斥、切网与暂停、认证失败预算、重连退避、DHCP 和扫描超时、驱动恢复、计时回绕、按键消抖、短／长按和传感器换算，另有 100,000 次事件交错检查。UI 主机测试运行真实 shell、tinymenu 和显示合成器，检查导航、连续编辑、取消、密码掩码、动态列表、外观选项与配置恢复，并在 `.pio/host/` 生成主页和密码输入 PPM 预览。
+GitHub Actions 执行固件构建和上述检查。测试覆盖凭据边界、扫描／连接互斥、切网与暂停、认证失败预算、重连退避、DHCP 和扫描超时、驱动恢复、计时回绕、按键消抖、短／长按和传感器换算，另有 100,000 次事件交错检查。UI 主机测试运行真实 shell、tinymenu 和显示合成器，检查导航、连续编辑、取消、明文密码输入、动态列表、外观选项与配置恢复，并在 `.pio/host/` 生成主页和密码输入 PPM 预览。
 
 主机测试无法验证射频、电源或实际路由器兼容性。烧录后需检查：手动重扫、错误密码后重新输入、热点断电后恢复、DHCP 不响应、MQTT 发布确认及长时间运行中的内存余量；同时确认屏幕方向和颜色。

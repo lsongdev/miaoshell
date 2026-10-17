@@ -18,31 +18,55 @@ static uint32_t scan_revision;
 static wifi_network_t networks[WIFI_MAX_NETWORKS];
 static size_t network_count;
 static char chosen_ssid[33];
+/* Feedback belongs to an existing menu row; it never covers the list. */
+static int feedback_id = -1;
+static char feedback[64];
+static bool join_pending;
+static net_state_t join_state;
+static uint32_t join_deadline;
+static char join_previous_ssid[33];
+
+static void menu_feedback(int id, const char *message)
+{
+    feedback_id = id;
+    snprintf(feedback, sizeof(feedback), "%s", message);
+}
+
+static int chosen_row(void)
+{
+    for (size_t i = 0; i < network_count; i++)
+        if (!strcmp(networks[i].ssid, chosen_ssid)) return FIRST_NETWORK + i;
+    return ITEM_NETWORK;
+}
 static bool online(const wifi_snapshot_t *w) { return w->policy.state == NET_ONLINE; }
 
 static void connect_chosen(const char *password)
 {
+    join_pending = false;
     if (password[0] && strlen(password) < 8) {
-        shell_notify("Password needs 8+ chars");
+        menu_feedback(chosen_row(), "Password needs 8+ chars");
         return;
     }
     if (!wifi_manager_join(chosen_ssid, password)) {
-        shell_notify(BUSY);
+        menu_feedback(chosen_row(), BUSY);
         return;
     }
-    char message[64];
-    snprintf(message, sizeof(message), "Connecting to %s", chosen_ssid);
-    shell_notify(message);
+    const wifi_snapshot_t *w = shell_wifi();
+    join_state = w->policy.state;
+    join_deadline = w->policy.deadline;
+    snprintf(join_previous_ssid, sizeof(join_previous_ssid), "%s", w->active_ssid);
+    join_pending = true;
+    menu_feedback(chosen_row(), "Connecting...");
 }
 
 static void join_network(size_t index)
 {
     const wifi_snapshot_t *w = shell_wifi();
     const wifi_network_t *ap = &networks[index];
-    if (!ap->personal) { shell_notify("Security type unsupported"); return; }
-    if (online(w) && !strcmp(w->active_ssid, ap->ssid)) { shell_notify("Already connected"); return; }
+    if (!ap->personal) { menu_feedback(FIRST_NETWORK + index, "Security type unsupported"); return; }
+    if (online(w) && !strcmp(w->active_ssid, ap->ssid)) { menu_feedback(ITEM_NETWORK, "Already connected"); return; }
     snprintf(chosen_ssid, sizeof(chosen_ssid), "%s", ap->ssid);
-    if (ap->secured) shell_edit("Password", "", 63, true, connect_chosen);
+    if (ap->secured) shell_edit("Wi-Fi password", "", 63, connect_chosen);
     else connect_chosen("");
 }
 
@@ -52,7 +76,8 @@ static void scan(void)
     if (scan_pending || w->policy.scanning || w->policy.scan_requested) {
         return;
     }
-    if (!wifi_manager_scan()) { shell_notify(BUSY); return; }
+    if (!wifi_manager_scan()) { menu_feedback(ITEM_SCAN, BUSY); return; }
+    if (feedback_id == ITEM_SCAN) feedback_id = -1;
     scan_revision = w->scan_revision;
     scan_pending = true;
 }
@@ -61,15 +86,23 @@ static void enter(void)
 {
     selected = shell_wifi()->saved_ssid[0] ? ITEM_FORGET : ITEM_SCAN;
     confirming = false;
+    feedback_id = -1;
 }
 
 static void tick(uint32_t now)
 {
     (void)now;
     const wifi_snapshot_t *w = shell_wifi();
+    if (join_pending && !strcmp(w->active_ssid, chosen_ssid) &&
+        (w->policy.state != join_state || w->policy.deadline != join_deadline ||
+         strcmp(w->active_ssid, join_previous_ssid))) {
+        join_pending = false;
+        if (feedback_id == chosen_row()) feedback_id = -1;
+    }
     if (!scan_pending || w->scan_revision == scan_revision) return;
     scan_pending = false;
-    if (w->policy.scan_failed) { shell_notify("Scan failed, try again"); return; }
+    if (w->policy.scan_failed) { menu_feedback(ITEM_SCAN, "Scan failed, try again"); return; }
+    if (feedback_id >= FIRST_NETWORK || feedback_id == ITEM_SCAN) feedback_id = -1;
     network_count = w->count > WIFI_MAX_NETWORKS ? WIFI_MAX_NETWORKS : w->count;
     memcpy(networks, w->networks, network_count * sizeof(*networks));
     scanned = true;
@@ -79,6 +112,7 @@ static void tick(uint32_t now)
 
 static void add_row(int id, const char *text, const char *content, char mark)
 {
+    if (id == feedback_id) content = feedback;
     row_ids[row_count] = id;
     options[row_count++] = (tm_option){.text=text, .kind=content ? TM_OPTION_TEXT : TM_OPTION_PLAIN,
                                       .content=content, .mark=mark};
@@ -109,10 +143,12 @@ static int build_menu(void)
         const wifi_network_t *ap = &networks[i];
         if (online(w) && !strcmp(w->active_ssid, ap->ssid)) continue;
         snprintf(values[i], sizeof(values[i]), ap->personal ? "%ddBm" : "N/A %ddBm", ap->rssi);
-        add_row(FIRST_NETWORK + i, ap->ssid, values[i], ap->secured ? '*' : ' ');
+        const char *content = !join_pending && !online(w) && w->policy.state != NET_IDLE &&
+            !strcmp(ap->ssid, w->active_ssid) ? wifi_policy_note(&w->policy) : values[i];
+        add_row(FIRST_NETWORK + i, ap->ssid, content, ap->secured ? '*' : ' ');
         visible++;
     }
-    if (scanned && !scan_pending && !visible) {
+    if (scanned && !scan_pending && !visible && feedback_id != ITEM_SCAN) {
         for (int i = 0; i < row_count; i++) if (row_ids[i] == ITEM_SCAN) {
             options[i].kind = TM_OPTION_TEXT;
             options[i].content = network_count ? "No other networks" : "No networks";
@@ -133,7 +169,7 @@ static bool input(shell_key_t key)
         if (key == KEY_DOWN) confirm_selected = ui_menu_move(confirm_selected, 4, 1);
         if (key == KEY_A || key == KEY_RIGHT) {
             if (confirm_selected == 2) {
-                shell_notify(wifi_manager_forget() ? "Forgetting network..." : BUSY);
+                menu_feedback(ITEM_FORGET, wifi_manager_forget() ? "Forgetting network..." : BUSY);
                 confirming = false;
             } else if (confirm_selected == 3) confirming = false;
         }
@@ -148,7 +184,7 @@ static bool input(shell_key_t key)
     if (selected == ITEM_FORGET) { confirming = true; confirm_selected = 2; }
     else if (selected == ITEM_SCAN) scan();
     else if (selected >= FIRST_NETWORK) {
-        if (scan_pending) shell_notify("Scan in progress");
+        if (scan_pending) menu_feedback(selected, "Scan in progress");
         else join_network((size_t)(selected - FIRST_NETWORK));
     }
     return true;

@@ -136,7 +136,7 @@ static bool menu_input(shell_key_t key)
         break;
     case ITEM_MESSAGE:
         stop_playback();
-        shell_edit("Message", message, MESSAGE_MAX, false, set_message);
+        shell_edit("Message", message, MESSAGE_MAX, set_message);
         break;
     case ITEM_PLAY: toggle_playback(); break;
     case ITEM_CHART: page = PAGE_CHART; break;

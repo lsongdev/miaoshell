@@ -60,14 +60,14 @@ static void setup_action(int item)
 {
     char port[6];
     switch (item) {
-    case SETUP_HOST: shell_edit("Broker host", form.host, sizeof(form.host) - 1, false, set_host); break;
+    case SETUP_HOST: shell_edit("Broker host", form.host, sizeof(form.host) - 1, set_host); break;
     case SETUP_PORT:
         snprintf(port, sizeof(port), "%u", form.port);
-        shell_edit("Broker port", port, 5, false, set_port);
+        shell_edit("Broker port", port, 5, set_port);
         break;
-    case SETUP_USER: shell_edit("Username", form.username, sizeof(form.username) - 1, false, set_user); break;
+    case SETUP_USER: shell_edit("Username", form.username, sizeof(form.username) - 1, set_user); break;
     case SETUP_PASSWORD:
-        shell_edit("Password", form.password, sizeof(form.password) - 1, true, set_password);
+        shell_edit("Password", form.password, sizeof(form.password) - 1, set_password);
         break;
     case SETUP_CONNECT: toggle_connection(); break;
     }
@@ -77,9 +77,9 @@ static void session_action(int item)
 {
     switch (item) {
     case SESSION_BROKER: break;
-    case SESSION_TOPIC: shell_edit("Topic", form.topic, sizeof(form.topic) - 1, false, set_topic); break;
+    case SESSION_TOPIC: shell_edit("Topic", form.topic, sizeof(form.topic) - 1, set_topic); break;
     case SESSION_MESSAGE:
-        shell_edit("Message", form.message, sizeof(form.message) - 1, false, set_message);
+        shell_edit("Message", form.message, sizeof(form.message) - 1, set_message);
         break;
     case SESSION_PUBLISH:
         if (!mqtt_service_publish(form.topic, form.message)) shell_notify(BUSY);

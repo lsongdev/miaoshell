@@ -3,6 +3,7 @@
 #include <string.h>
 #include "app.h"
 #include "input.h"
+#include "keyboard.h"
 #include "theme.h"
 #include "widgets.h"
 #include "icons.h"
@@ -27,7 +28,7 @@ static tm_ui home_ui;
 static tm_menu_page home;
 static tm_option home_options[APP_COUNT];
 static uint8_t home_buffer[LCD_WIDTH * ((LCD_HEIGHT - UI_STATUS_H + 7) / 8)];
-static uint32_t last_home, last_editor;
+static uint32_t last_home;
 static unsigned home_revision;
 static wifi_snapshot_t wifi;
 
@@ -40,11 +41,8 @@ static struct {
 
 static struct {
     bool open;
-    char title[28], value[129], draft[129];
-    uint8_t buffer[LCD_WIDTH * ((LCD_HEIGHT - UI_STATUS_H + 7) / 8)];
-    tm_ui ui;
-    tm_list_page background;
-    tm_text_input_popup popup;
+    char title[28];
+    keyboard_t keyboard;
     shell_edit_done_t done;
 } editor;
 
@@ -61,27 +59,10 @@ static const char *current_notice(void)
     return notice.text[0] && (int32_t)(notice.until - hardware_millis()) > 0 ? notice.text : NULL;
 }
 
-void shell_edit(const char *title, const char *initial, size_t limit, bool secret,
-                shell_edit_done_t done)
+void shell_edit(const char *title, const char *initial, size_t limit, shell_edit_done_t done)
 {
     snprintf(editor.title, sizeof(editor.title), "%s", title);
-    if (limit > sizeof(editor.value) - 1) limit = sizeof(editor.value) - 1;
-    snprintf(editor.value, limit + 1, "%s", initial);
-    ui_context_init(&editor.ui, editor.buffer, LCD_HEIGHT - UI_STATUS_H);
-    static tm_option background[] = {{.text = "", .mark = ' '}};
-    tm_list_page_init(&editor.background, &editor.ui, 1, background, TM_LIST_NORMAL, NULL);
-    editor.background.page.methods->in_para_init(&editor.background);
-    static const char charset[] =
-        "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 "
-        "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~";
-    if (!tm_text_input_popup_init(&editor.popup, &editor.ui, editor.title,
-                                editor.value, editor.draft, limit + 1, charset, NULL)) {
-        shell_notify("Text cannot be edited");
-        return;
-    }
-    editor.popup.secret = secret;
-    tm_jump_to_page(&editor.background, &editor.popup);
-    last_editor = hardware_millis();
+    keyboard_begin(&editor.keyboard, initial, limit);
     editor.done = done;
     editor.open = true;
 }
@@ -129,8 +110,14 @@ static const tm_msg key_messages[KEY_NONE] = {
 
 static void editor_input(shell_key_t key)
 {
-    if (key < KEY_NONE && editor.popup.result == TM_TEXT_INPUT_EDITING)
-        tm_ui_send(&editor.ui, key_messages[key]);
+    edit_result_t result = keyboard_input(&editor.keyboard, key);
+    if (result == EDITING) return;
+    shell_edit_done_t done = editor.done;
+    /* Close before invoking callbacks, which may open another editor. */
+    char value[sizeof(editor.keyboard.text)];
+    memcpy(value, editor.keyboard.text, sizeof(value));
+    editor.open = false;
+    if (result == ACCEPTED && done) done(value);
 }
 
 static void home_input(shell_key_t key)
@@ -182,8 +169,42 @@ static void draw_home(void)
 
 static void draw_editor(void)
 {
-    tm_ui_proc(&editor.ui, elapsed(&last_editor));
-    ui_bitmap(&editor.ui.fb, UI_STATUS_H);
+    const keyboard_t *k = &editor.keyboard;
+    char count[12];
+    snprintf(count, sizeof(count), "%u/%u", (unsigned)k->length, (unsigned)k->limit);
+    int count_x = LCD_WIDTH - UI_MARGIN - display_text_width(count, 1);
+    display_text(count_x, 19, COLOR_MUTED, 1, count);
+    display_text_fit(UI_MARGIN, 19, count_x - UI_MARGIN - 6, COLOR_TEXT, 1, editor.title);
+
+    /* Input box shows the tail of the text so the cursor stays visible. */
+    display_rect(3, 29, LCD_WIDTH - 6, 14, COLOR_ACCENT);
+    char visible[25];
+    size_t n = k->length > 23 ? 23 : k->length;
+    memcpy(visible, k->text + k->length - n, n);
+    visible[n] = 0;
+    int cursor = display_text(7, 32, COLOR_TEXT, 1, visible);
+    display_fill_rect(cursor, 31, 2, 10, COLOR_ACCENT);
+
+    const char *keys = keyboard_keys(k);
+    for (int r = 0; r < 4; r++) {
+        for (int c = 0; c < 10; c++) {
+            int x = c * 16, y = 47 + r * 15;
+            bool selected = k->row == r && k->column == c;
+            if (selected) display_fill_rect(x + 1, y, 14, 14, COLOR_ACCENT);
+            display_glyph(x + 6, y + 3, selected ? COLOR_ON_ACCENT : COLOR_TEXT, 1,
+                          (uint8_t)keys[r * 10 + c]);
+        }
+    }
+    static const char *const controls[] = {"abc", "123", "Space", "Del", "OK"};
+    static const int x[] = {0, 29, 58, 93, 122};
+    static const int width[] = {28, 28, 34, 28, 38};
+    for (int c = 0; c < 5; c++) {
+        const char *label = controls[c];
+        bool selected = k->row == 4 && k->column == c;
+        uint16_t fg = selected ? COLOR_ON_ACCENT : c == 4 ? COLOR_ACCENT : COLOR_TEXT;
+        display_fill_rect(x[c], 109, width[c], 18, selected ? COLOR_ACCENT : COLOR_SURFACE);
+        display_text(x[c] + (width[c] - display_text_width(label, 1)) / 2, 114, fg, 1, label);
+    }
 }
 
 static void draw(void)
@@ -254,14 +275,4 @@ void shell_tick(void)
     if (!input && now - last_frame < FRAME_INTERVAL_MS) return;
     last_frame = now;
     draw();
-    if (editor.open && editor.popup.result != TM_TEXT_INPUT_EDITING &&
-        tm_ui_current_page(&editor.ui) == &editor.background.page) {
-        bool saved = editor.popup.result == TM_TEXT_INPUT_SAVED;
-        shell_edit_done_t done = editor.done;
-        char value[sizeof(editor.value)];
-        memcpy(value, editor.value, sizeof(value));
-        editor.open = false;
-        /* A completion may immediately open the next editor (SSID -> password). */
-        if (saved && done) done(value);
-    }
 }

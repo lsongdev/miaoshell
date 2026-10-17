@@ -31,7 +31,7 @@ typedef void (*shell_edit_done_t)(const char *value);
 /* Services the shell offers to apps. */
 void shell_open_app(const app_t *app);
 void shell_notify(const char *message);
-void shell_edit(const char *title, const char *initial, size_t limit, bool secret,
+void shell_edit(const char *title, const char *initial, size_t limit,
                 shell_edit_done_t done);
 const wifi_snapshot_t *shell_wifi(void);
 

@@ -8,18 +8,19 @@
 
 static wifi_snapshot_t wifi;
 static int scans, joins, forgets, count, selected;
-static bool queue_ok = true, secret;
-static char labels[29][40], values[29][40], note[64], joined[33], password[64];
+static bool queue_ok = true;
+static char labels[29][40], values[29][64], joined[33], password[64];
 static shell_edit_done_t edit_done;
 const wifi_snapshot_t *shell_wifi(void) { return &wifi; }
 bool wifi_manager_scan(void) { if (!queue_ok) return false; scans++; return true; }
 bool wifi_manager_join(const char *ssid, const char *value) {
+    if (!queue_ok) return false;
     joins++; snprintf(joined,sizeof(joined),"%s",ssid); snprintf(password,sizeof(password),"%s",value); return true;
 }
 bool wifi_manager_forget(void) { forgets++; return queue_ok; }
-void shell_notify(const char *message) { snprintf(note,sizeof(note),"%s",message); }
-void shell_edit(const char *title, const char *initial, size_t limit, bool masked, shell_edit_done_t done) {
-    (void)title; assert(!initial[0] && limit==63); secret=masked; edit_done=done;
+void shell_notify(const char *message) { (void)message; assert(!"Wi-Fi feedback must use menu rows"); }
+void shell_edit(const char *title, const char *initial, size_t limit, shell_edit_done_t done) {
+    (void)title; assert(!initial[0] && limit==63); edit_done=done;
 }
 int ui_menu_move(int index, int total, int delta) { return (index+total+delta)%total; }
 void ui_menu(int y, int height, int total, int selection, tm_option *options) {
@@ -56,6 +57,7 @@ int main(void) {
     select_row("Forget"); key(KEY_LEFT); assert(scans==0);
     key(KEY_A); assert(find("Cancel")>=0); key(KEY_B); assert(forgets==0);
     key(KEY_A); key(KEY_A); assert(forgets==1);
+    assert(!strcmp(values[find("Forget")],"Forgetting network..."));
     select_row("Scan"); key(KEY_A); assert(scans==1 && find("Scanning...")>=0);
     key(KEY_A); assert(scans==1);
     wifi_app.tick(0); wifi_app.draw(); assert(count==4);
@@ -70,22 +72,31 @@ int main(void) {
     wifi_app.tick(0); wifi_app.draw();
     assert(count==6 && find("Open")>=0 && strstr(values[find("Open")],"-42dBm"));
     select_row("Open"); key(KEY_A); assert(joins==1 && !strcmp(joined,"Open") && !password[0] && scans==1);
-    select_row("Secure"); key(KEY_A); assert(edit_done && secret);
-    edit_done("short"); assert(joins==1);
-    edit_done("password123"); assert(joins==2 && !strcmp(joined,"Secure") && !strcmp(password,"password123"));
+    select_row("Secure"); key(KEY_A); assert(edit_done);
+    edit_done("short"); wifi_app.draw();
+    assert(joins==1 && !strcmp(values[find("Secure")],"Password needs 8+ chars"));
+    queue_ok=false; edit_done("password123"); wifi_app.draw();
+    assert(joins==1 && strstr(values[selected],"busy"));
+    queue_ok=true;
+    edit_done("password123"); wifi_app.draw();
+    assert(joins==2 && !strcmp(joined,"Secure") && !strcmp(password,"password123"));
+    assert(!strcmp(values[find("Secure")],"Connecting..."));
     /* Changes to conditional rows preserve the selected network identity. */
     wifi.ip[0]=0; wifi_app.draw(); assert(count==5 && !strcmp(labels[selected],"Secure"));
     wifi.policy.state=NET_FAILED; wifi.policy.error=NET_ERROR_AUTH;
     wifi_app.draw(); assert(find("192.168.1.42")==-1 && find("Check password; retry")>=0);
     assert(!strcmp(labels[selected],"Secure"));
+    strcpy(wifi.active_ssid,"Secure"); wifi_app.tick(0); wifi_app.draw();
+    assert(!strcmp(values[selected],"Check password; retry"));
+    assert(!strcmp(labels[selected],"Secure"));
     wifi_app.enter(); wifi_app.draw(); assert(scans==1 && count==7);
     select_row("Scan again"); key(KEY_A); assert(scans==2);
     wifi.policy.scan_failed=true; wifi.scan_revision++; wifi_app.tick(0); wifi_app.draw();
-    assert(count==7 && strstr(note,"failed"));
+    assert(count==7 && strstr(values[find("Scan again")],"failed"));
     key(KEY_A); assert(scans==3);
     wifi.policy.scan_failed=false; wifi.count=0; wifi.scan_revision++; wifi_app.tick(0); wifi_app.draw();
     assert(find("Open")==-1 && !strcmp(values[find("Scan again")],"No networks"));
-    queue_ok=false; key(KEY_A); assert(scans==3 && strstr(note,"busy"));
+    queue_ok=false; key(KEY_A); assert(scans==3 && strstr(values[find("Scan again")],"busy"));
     queue_ok=true; key(KEY_A); assert(scans==4);
     wifi.scan_revision++; wifi_app.tick(0);
     /* Forget disappearing must not retarget the selection to a network or invalid row. */
