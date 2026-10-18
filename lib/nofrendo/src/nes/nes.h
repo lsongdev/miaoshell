@@ -87,7 +87,7 @@ typedef struct nes_s
     nf_input_t *input;
 
     /* Video buffer */
-    uint8 *vidbuf; // [NES_SCREEN_PITCH * NES_SCREEN_HEIGHT]
+    uint8 *vidbuf; // One NES_SCREEN_PITCH scanline, including overdraw.
 
     /* Misc */
     nes_type_t system;
@@ -109,12 +109,13 @@ typedef struct nes_s
     int timer_period;
 
     /* Port functions */
-    void (*blit_func)(uint8 *);
+    void (*draw_line)(void *context, int y, const uint8 *pixels);
+    void *video_context;
 } nes_t;
 
 nes_t *nes_getptr(void);
 nes_t *nes_init(nes_type_t system, int sample_rate, bool stereo, const char *fds_bios);
-uint8 *nes_setvidbuf(uint8 *vidbuf);
+void nes_setvideo(uint8 *scanline, void (*draw_line)(void *, int, const uint8 *), void *context);
 void nes_shutdown(void);
 int nes_insertcart(rom_t *cart);
 void nes_settimer(nes_timer_t *func, int period);

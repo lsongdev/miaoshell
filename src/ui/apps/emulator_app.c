@@ -5,6 +5,7 @@
 #include "hal/hardware.h"
 #include "services/file_browser.h"
 #include "emulators/nes_player.h"
+#include "services/wifi_manager.h"
 #include "esp_timer.h"
 #include <stdio.h>
 #include <string.h>
@@ -19,6 +20,13 @@ static bool chord_active, release_gate, fresh_frame;
 static uint8_t pulse;
 static unsigned pulse_frames, frame_number;
 static int64_t next_frame;
+static uint32_t radio_requested;
+static uint32_t load_started;
+
+static void restore_radio(void)
+{
+    if (radio_requested && wifi_manager_suspend(false)) radio_requested = false;
+}
 
 static bool gameplay(void) { return phase == RUNNING; }
 static bool all_released(void)
@@ -45,6 +53,12 @@ static void enter(void)
     pulse = 0;
     pulse_frames = frame_number = 0;
     chord_active = fresh_frame = false;
+    load_started = hardware_millis();
+    radio_requested = wifi_manager_suspend(true);
+    if (!radio_requested) {
+        snprintf(error, sizeof(error), "Wi-Fi service busy");
+        phase = FAILED;
+    }
 }
 
 void emulator_open(const char *path)
@@ -57,15 +71,25 @@ void emulator_open(const char *path)
     shell_open_app(&emulator_app);
 }
 
-static void leave(void) { nes_player_close(&player); }
+static void leave(void) { nes_player_close(&player); restore_radio(); }
 
 static void tick(uint32_t now)
 {
     if (phase == LOADING) {
+        wifi_snapshot_t wifi;
+        wifi_manager_snapshot(&wifi);
+        if (wifi.suspend_request != radio_requested || !wifi.suspended) {
+            if (wifi.suspend_request != radio_requested && now - load_started < 5000) return;
+            snprintf(error, sizeof(error), "Cannot suspend Wi-Fi");
+            phase = FAILED;
+            restore_radio();
+            return;
+        }
         const char *failure = nes_player_load(&player, rom_path);
         if (failure) {
             snprintf(error, sizeof(error), "%s", failure);
             phase = FAILED;
+            restore_radio();
         } else resume();
         return;
     }
@@ -110,7 +134,7 @@ static bool input(shell_key_t key)
         selected = ui_menu_move(selected, 4, key == KEY_UP ? -1 : 1);
     else if (key == KEY_B) resume();
     else if (key == KEY_A) {
-        if (selected == 3) { shell_close_app(); return true; }
+        if (selected == 3) { shell_close_app(); shell_close_app(); return true; }
         pulse = selected == 1 ? NES_KEY_START : selected == 2 ? NES_KEY_SELECT : 0;
         pulse_frames = pulse ? 2 : 0;
         resume();
@@ -130,7 +154,7 @@ static void draw(void)
         fresh_frame = false;
     } else if (phase == PAUSED) {
         static tm_option options[] = {
-            {.text = "Resume"}, {.text = "Start"}, {.text = "Select"}, {.text = "Exit to Files"},
+            {.text = "Resume"}, {.text = "Start"}, {.text = "Select"}, {.text = "Exit"},
         };
         ui_menu(UI_LIST_Y, LCD_HEIGHT - UI_LIST_Y, 4, selected, options);
     } else {

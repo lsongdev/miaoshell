@@ -92,7 +92,7 @@ int main(void)
         assert(nes_player_load(&other, path));
         for (int j = 0; j < 3; ++j) nes_player_frame(&p, NES_KEY_A, true);
         assert(mem_getbyte(0x10) == 1);
-        assert((*NES_SCREEN_GETPTR(p.video, 128, 120) & 63) == 0x21);
+        assert(p.video[64 * NES_VIDEO_WIDTH + NES_VIDEO_WIDTH / 2] == 0x21);
         nes_player_frame(&p, NES_KEY_B, false);
         assert(mem_getbyte(0x10) == 0);
         uint16_t row[160];

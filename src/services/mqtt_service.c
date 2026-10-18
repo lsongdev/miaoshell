@@ -111,9 +111,13 @@ static void task(void *arg) {
 }
 esp_err_t mqtt_service_init(void) {
     queue=xQueueCreate(4,sizeof(request_t)); lock=xSemaphoreCreateMutex();
-    if (!queue || !lock) return ESP_ERR_NO_MEM;
+    if (!queue || !lock) goto failed;
     note("Disconnected",0,0);
-    return xTaskCreate(task,"mqtt_service",6144,NULL,4,NULL)==pdPASS ? ESP_OK : ESP_ERR_NO_MEM;
+    if (xTaskCreate(task,"mqtt_service",6144,NULL,4,NULL)==pdPASS) return ESP_OK;
+failed:
+    if (queue) { vQueueDelete(queue); queue=NULL; }
+    if (lock) { vSemaphoreDelete(lock); lock=NULL; }
+    return ESP_ERR_NO_MEM;
 }
 void mqtt_service_snapshot(mqtt_snapshot_t *out) {
     xSemaphoreTake(lock,portMAX_DELAY); *out=status; xSemaphoreGive(lock);

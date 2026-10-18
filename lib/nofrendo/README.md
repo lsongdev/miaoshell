@@ -8,6 +8,8 @@ The original copyright headers and `CREDITS` are preserved. Upstream supplies GP
 
 Local changes:
 
+- Stream PPU output through one 272-byte scanline and a context-aware line callback. The player retains only the 136×128 indexed image used by the LCD instead of a 272×240 native framebuffer; skipped frames still execute the PPU without changing the displayed image.
+
 - Namespace `input_t` and `input_*` as `nf_input_t` and `nf_input_*` to avoid collisions with the shell's input module. This is a symbol ownership choice, not an upstream defect.
 - Limit the mapper registry to the six included mappers. Remove the console's unused file-loader entry and ROM file/SRAM declarations; the application validates and owns the image buffer.
 - Honor ESP-IDF's `IRAM_ATTR`; keep the standalone host fallback. Use PlatformIO's local library manifest and `-O3`.

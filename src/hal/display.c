@@ -9,8 +9,10 @@
 
 #define PIXELS (LCD_WIDTH * LCD_HEIGHT)
 
-/* Pixels are stored byte-swapped, ready for SPI. `shown` mirrors the panel. */
-static uint16_t *frame, *shown;
+/* Pixels are stored byte-swapped, ready for SPI. Track changed rows instead
+   of keeping a second 40 KiB framebuffer in the device's internal RAM. */
+static uint16_t *frame;
+static bool dirty[LCD_HEIGHT];
 static bool full_refresh = true;
 
 static inline uint16_t to_panel(uint16_t color) { return __builtin_bswap16(color); }
@@ -18,8 +20,7 @@ static inline uint16_t to_panel(uint16_t color) { return __builtin_bswap16(color
 esp_err_t display_init(void)
 {
     frame = heap_caps_calloc(PIXELS, sizeof(*frame), MALLOC_CAP_DMA);
-    shown = heap_caps_calloc(PIXELS, sizeof(*shown), MALLOC_CAP_8BIT);
-    if (!frame || !shown) return ESP_ERR_NO_MEM;
+    if (!frame) return ESP_ERR_NO_MEM;
     esp_err_t err = st7735_init();
     if (err != ESP_OK) return err;
     display_flush();
@@ -29,7 +30,11 @@ esp_err_t display_init(void)
 void display_clear(uint16_t color)
 {
     uint16_t c = to_panel(color);
-    for (int i = 0; i < PIXELS; i++) frame[i] = c;
+    for (int y = 0; y < LCD_HEIGHT; y++)
+        for (int x = 0; x < LCD_WIDTH; x++) {
+            uint16_t *p = frame + y * LCD_WIDTH + x;
+            if (*p != c) { *p = c; dirty[y] = true; }
+        }
 }
 
 void display_fill_rect(int x, int y, int w, int h, uint16_t color)
@@ -40,7 +45,8 @@ void display_fill_rect(int x, int y, int w, int h, uint16_t color)
     uint16_t c = to_panel(color);
     for (int row = y0; row < y1; row++) {
         uint16_t *p = frame + row * LCD_WIDTH;
-        for (int col = x0; col < x1; col++) p[col] = c;
+        for (int col = x0; col < x1; col++)
+            if (p[col] != c) { p[col] = c; dirty[row] = true; }
     }
 }
 
@@ -111,16 +117,18 @@ void display_blit(int y, int rows, const uint16_t *pixels)
 {
     for (int row = 0; row < rows; row++)
         if (y + row >= 0 && y + row < LCD_HEIGHT)
-            for (int x = 0; x < LCD_WIDTH; x++)
-                frame[(y + row) * LCD_WIDTH + x] = to_panel(pixels[row * LCD_WIDTH + x]);
+            for (int x = 0; x < LCD_WIDTH; x++) {
+                uint16_t *p = frame + (y + row) * LCD_WIDTH + x;
+                uint16_t c = to_panel(pixels[row * LCD_WIDTH + x]);
+                if (*p != c) { *p = c; dirty[y + row] = true; }
+            }
 }
 
 void display_flush(void)
 {
     int first = -1, last = -1;
     for (int y = 0; y < LCD_HEIGHT; y++) {
-        const uint16_t *row = frame + y * LCD_WIDTH;
-        if (full_refresh || memcmp(row, shown + y * LCD_WIDTH, LCD_WIDTH * sizeof(*row))) {
+        if (full_refresh || dirty[y]) {
             if (first < 0) first = y;
             last = y;
         }
@@ -128,6 +136,6 @@ void display_flush(void)
     if (first < 0) return;
     int rows = last - first + 1;
     st7735_write_rows(first, rows, frame + first * LCD_WIDTH);
-    memcpy(shown + first * LCD_WIDTH, frame + first * LCD_WIDTH, (size_t)rows * LCD_WIDTH * sizeof(*frame));
+    memset(dirty + first, 0, (size_t)rows * sizeof(*dirty));
     full_refresh = false;
 }

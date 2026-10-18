@@ -17,9 +17,12 @@
 
 static const app_t *const apps[] = {
     &wifi_app, &light_app, &thermometer_app, &sound_app, &morse_app,
-    &games_app, &mqtt_app, &clock_app, &timer_app, &stopwatch_app, &appearance_app, &files_app, &about_app,
+    &snake_app, &twenty48_app, &nes_app, &mqtt_app, &clock_app, &timer_app, &stopwatch_app,
+    &files_app, &settings_app, &about_app,
 };
 #define APP_COUNT ((int)(sizeof(apps) / sizeof(apps[0])))
+_Static_assert(sizeof(apps) / sizeof(apps[0]) == sizeof(app_icons) / sizeof(app_icons[0]),
+               "Each home app needs an icon");
 
 static const app_t *active;
 static const app_t *parents[4];

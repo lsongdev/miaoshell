@@ -8,8 +8,11 @@ enum {
     NES_KEY_UP = 16, NES_KEY_DOWN = 32, NES_KEY_LEFT = 64, NES_KEY_RIGHT = 128,
 };
 
+enum { NES_VIDEO_WIDTH = 136, NES_VIDEO_HEIGHT = 128, NES_VIDEO_PITCH = 272 };
+
 typedef struct {
     uint8_t *image, *video;
+    uint8_t scanline[NES_VIDEO_PITCH];
     uint16_t palette[64];
     unsigned refresh_rate;
     bool loaded;

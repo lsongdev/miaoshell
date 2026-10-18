@@ -12,13 +12,24 @@
 #include "hal/display.h"
 #include "emulators/nes_player.h"
 #include "services/file_browser.h"
+#include "services/wifi_manager.h"
 
-static const app_t *active, *parent;
+static const app_t *active, *parents[4];
+static size_t parent_count;
 static uint32_t now;
 static bool pressed[KEY_NONE], mounted, mount_ok;
 static unsigned pixel_rows;
 static char labels[16][FILE_NAME_MAX + 4], notice[64];
 static int row_count;
+static bool radio_suspended;
+static uint32_t radio_request;
+uint32_t wifi_manager_suspend(bool suspended) {
+    radio_suspended = suspended;
+    return ++radio_request;
+}
+void wifi_manager_snapshot(wifi_snapshot_t *out) {
+    *out = (wifi_snapshot_t){.suspended=radio_suspended,.suspend_request=radio_request};
+}
 
 int64_t esp_timer_get_time(void) { return (int64_t)now * 1000; }
 uint32_t hardware_millis(void) { return now; }
@@ -28,12 +39,13 @@ esp_err_t sdcard_mount(void) { mounted = mount_ok; return mount_ok ? ESP_OK : 1;
 esp_err_t sdcard_retry(void) { return sdcard_mount(); }
 void shell_notify(const char *text) { snprintf(notice, sizeof(notice), "%s", text); }
 void shell_open_app(const app_t *app) {
-    parent = active; active = app;
+    if (active) parents[parent_count++] = active;
+    active = app;
     if (app->enter) app->enter();
 }
 void shell_close_app(void) {
     if (active->leave) active->leave();
-    active = parent; parent = NULL;
+    active = parent_count ? parents[--parent_count] : NULL;
 }
 int ui_menu_move(int selected, int count, int delta) { return (selected + count + delta) % count; }
 void ui_menu(int y, int height, int count, int selected, tm_option *options) {
@@ -77,12 +89,17 @@ int main(void)
     FILE *fp = fopen(path, "wb"); assert(fp);
     assert(fwrite(rom, 1, 16 + 16384 + 8192, fp) == 16 + 16384 + 8192);
     fclose(fp); free(rom);
-    active = &files_app; active->enter(); active->draw();
+    shell_open_app(&nes_app); active->draw();
     assert(!strcmp(labels[0], "SD unavailable"));
     mount_ok = true; select_label("Reload SD");
+    active->draw();
+    assert(!strcmp(labels[row_count - 1], "Reload SD"));
     select_label("+ roms");
+    active->draw();
+    for (int i = 0; i < row_count; ++i) assert(strcmp(labels[i], "Reload SD"));
     select_label("Test.NES");
-    assert(active == &emulator_app && parent == &files_app);
+    assert(active == &emulator_app && parents[parent_count - 1] == &nes_app && parent_count == 1);
+    assert(radio_suspended);
     assert(!active->gameplay()); active->draw();
     pressed[KEY_A] = true; tick(5); assert(active->gameplay());
     tick(20); active->draw(); assert(pixel_rows >= 128);
@@ -96,19 +113,21 @@ int main(void)
     pressed[KEY_A] = pressed[KEY_B] = true; tick(5); tick(800);
     assert(!active->gameplay());
     memset(pressed, 0, sizeof(pressed));
-    select_label("Exit to Files");
-    assert(active == &files_app && !parent);
-    active->draw(); assert(!strcmp(labels[0], ".. / Parent"));
-    assert(!strcmp(labels[1], "Test.NES")); /* Original folder and selection remain. */
-    key(KEY_A); /* Reopen same selection. */
-    tick(5); assert(active->gameplay());
-    /* Simulate shell long-B/home lifecycle cleanup, then a failed ROM load. */
-    shell_close_app(); assert(active == &files_app);
+    select_label("Exit");
+    assert(!active && !parent_count);
+    assert(!radio_suspended);
+    shell_open_app(&nes_app); select_label("+ roms"); select_label("Test.NES"); tick(5);
+    assert(active == &emulator_app && active->gameplay());
+    /* Simulate leaving gameplay with long B, then enter a missing ROM. */
+    shell_close_app(); assert(active == &nes_app);
     assert(!unlink(path));
     key(KEY_A); tick(5); assert(active == &emulator_app && !active->gameplay());
-    active->draw(); key(KEY_B); assert(active == &files_app);
+    assert(!radio_suspended);
+    active->draw(); key(KEY_B); assert(active == &nes_app);
     key(KEY_B); /* Back to SD root. */
     active->draw(); assert(!strcmp(labels[0], "+ roms"));
+    key(KEY_B); /* The NES browser closes to home at its root. */
+    assert(!active);
     assert(!rmdir(dir)); assert(!rmdir(SDCARD_ROOT));
-    puts("Files -> NES -> pause/start/exit -> original folder and load-failure tests passed");
+    puts("NES browser -> emulator -> pause/start/home and load-failure tests passed");
 }

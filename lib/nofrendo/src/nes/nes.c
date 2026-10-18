@@ -41,6 +41,8 @@ void nes_emulate(bool draw)
         int elapsed_cycles = nes6502_execute(86 - 12);
 
         ppu_renderline(nes.vidbuf, nes.scanline, draw);
+        if (draw && nes.scanline < NES_SCREEN_HEIGHT && nes.draw_line)
+            nes.draw_line(nes.video_context, nes.scanline, nes.vidbuf + NES_SCREEN_OVERDRAW);
 
         if (nes.scanline == 241)
         {
@@ -72,17 +74,14 @@ void nes_emulate(bool draw)
 
     nes.scanline = 0;
 
-    if (draw && nes.blit_func)
-        nes.blit_func(nes.vidbuf);
-
     apu_emulate();
 }
 
-uint8 *nes_setvidbuf(uint8 *vidbuf)
+void nes_setvideo(uint8 *scanline, void (*draw_line)(void *, int, const uint8 *), void *context)
 {
-    uint8 *prevbuf = nes.vidbuf;
-    nes.vidbuf = vidbuf;
-    return prevbuf;
+    nes.vidbuf = scanline;
+    nes.draw_line = draw_line;
+    nes.video_context = context;
 }
 
 /* This sets a timer to be fired every `period` cpu cycles. It is NOT accurate. */

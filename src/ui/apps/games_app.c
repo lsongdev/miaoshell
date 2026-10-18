@@ -1,4 +1,4 @@
-/* Games: Snake and 2048. Best scores are kept in NVS. */
+/* Standalone Snake and 2048 apps. Best scores are kept in NVS. */
 #include <stdio.h>
 #include <string.h>
 #include "ui/app.h"
@@ -13,15 +13,12 @@
 
 #define NVS_NAMESPACE "games"
 
-typedef enum { PAGE_MENU, PAGE_SNAKE, PAGE_2048 } page_t;
 typedef enum { GAME_SNAKE, GAME_2048, GAME_COUNT } game_t;
 typedef enum { SNAKE_READY, SNAKE_PLAYING, SNAKE_PAUSED, SNAKE_OVER } snake_state_t;
 
 static const char *const best_keys[GAME_COUNT] = {"snake_best", "t48_best"};
 static uint32_t best[GAME_COUNT];
 
-static page_t page;
-static int selected;
 static uint32_t beep_until;
 
 static snake_t snake;
@@ -209,90 +206,72 @@ static void draw_board(void)
     }
 }
 
-/* ---- Menu and app hooks ---------------------------------------------------- */
+/* ---- App hooks ------------------------------------------------------------- */
 
-static void draw_menu(void)
-{
-    static tm_option options[GAME_COUNT];
-    static char values[GAME_COUNT][20];
-    static const char *const names[] = {"Snake", "2048"};
-    for (int i = 0; i < GAME_COUNT; i++) {
-        snprintf(values[i], sizeof(values[i]), "Best %u", (unsigned)best[i]);
-        options[i] = (tm_option){.text = names[i], .kind = TM_OPTION_TEXT,
-                                  .content = values[i], .mark = ' '};
-    }
-    ui_menu(UI_LIST_Y, GAME_COUNT * UI_ROW_H, GAME_COUNT, selected, options);
-}
-
-static void init(void)
+static void load_best(game_t game)
 {
     nvs_handle_t h;
     if (nvs_open(NVS_NAMESPACE, NVS_READONLY, &h) != ESP_OK) return;
-    for (int i = 0; i < GAME_COUNT; i++) nvs_get_u32(h, best_keys[i], &best[i]);
+    nvs_get_u32(h, best_keys[game], &best[game]);
     nvs_close(h);
 }
 
-static void enter(void)
+static void snake_app_init(void) { load_best(GAME_SNAKE); }
+static void board_app_init(void) { load_best(GAME_2048); }
+
+static void snake_enter(void)
 {
-    page = PAGE_MENU;
+    if (snake_state == SNAKE_OVER || !snake.alive || snake.length == 0) snake_new();
 }
 
-static void leave(void)
+static void board_enter(void)
+{
+    if (!board_started) board_new();
+}
+
+static void stop_sound(void)
 {
     buzzer_stop();
     beep_until = 0;
 }
 
-static void tick(uint32_t now)
+static void snake_leave(void)
 {
-    if (beep_until && (int32_t)(now - beep_until) >= 0) { buzzer_stop(); beep_until = 0; }
-    if (page == PAGE_SNAKE) snake_tick(now);
+    if (snake_state == SNAKE_PLAYING) snake_state = SNAKE_PAUSED;
+    stop_sound();
 }
 
-static bool input(shell_key_t key)
+static void sound_tick(uint32_t now)
 {
-    if (page != PAGE_MENU) {
-        if (key == KEY_B) {
-            /* Both games keep their state; Snake pauses so it can be resumed. */
-            if (page == PAGE_SNAKE && snake_state == SNAKE_PLAYING) snake_state = SNAKE_PAUSED;
-            page = PAGE_MENU;
-        } else if (page == PAGE_SNAKE) {
-            snake_input(key);
-        } else {
-            board_input(key);
-        }
-        return true;
-    }
+    if (beep_until && (int32_t)(now - beep_until) >= 0) stop_sound();
+}
+
+static void snake_app_tick(uint32_t now)
+{
+    sound_tick(now);
+    snake_tick(now);
+}
+
+static bool snake_app_input(shell_key_t key)
+{
     if (key == KEY_B) return false;
-    if (key == KEY_UP) selected = ui_menu_move(selected, GAME_COUNT, -1);
-    if (key == KEY_DOWN) selected = ui_menu_move(selected, GAME_COUNT, 1);
-    if (key == KEY_A || key == KEY_RIGHT) {
-        if (selected == GAME_SNAKE) {
-            if (snake_state == SNAKE_OVER || !snake.alive || snake.length == 0) snake_new();
-            page = PAGE_SNAKE;
-        } else {
-            if (!board_started) board_new();
-            page = PAGE_2048;
-        }
-    }
+    snake_input(key);
     return true;
 }
 
-static void draw(void)
+static bool board_app_input(shell_key_t key)
 {
-    switch (page) {
-    case PAGE_SNAKE: draw_snake(); break;
-    case PAGE_2048: draw_board(); break;
-    default: draw_menu(); break;
-    }
+    if (key == KEY_B) return false;
+    board_input(key);
+    return true;
 }
 
-const app_t games_app = {
-    .title = "Games",
-    .init = init,
-    .enter = enter,
-    .leave = leave,
-    .tick = tick,
-    .input = input,
-    .draw = draw,
+const app_t snake_app = {
+    .title = "Snake", .init = snake_app_init, .enter = snake_enter,
+    .leave = snake_leave, .tick = snake_app_tick, .input = snake_app_input, .draw = draw_snake,
+};
+
+const app_t twenty48_app = {
+    .title = "2048", .init = board_app_init, .enter = board_enter,
+    .leave = stop_sound, .tick = sound_tick, .input = board_app_input, .draw = draw_board,
 };

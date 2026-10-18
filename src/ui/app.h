@@ -27,8 +27,8 @@ typedef struct {
 } app_t;
 
 extern const app_t wifi_app, light_app, thermometer_app, sound_app, morse_app,
-    games_app, buttons_app, mqtt_app, clock_app, timer_app, stopwatch_app, about_app, appearance_app,
-    files_app, emulator_app;
+    snake_app, twenty48_app, nes_app, buttons_app, mqtt_app, clock_app, timer_app, stopwatch_app,
+    about_app, settings_app, files_app, emulator_app;
 
 void emulator_open(const char *path);
 

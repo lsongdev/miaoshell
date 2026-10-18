@@ -29,7 +29,7 @@ static void scan(void)
             err == ENOENT ? "Folder missing" : "SD read failed");
     }
     count = 0;
-    parent_row = prev_row = next_row = -1;
+    parent_row = prev_row = next_row = refresh_row = -1;
     if (browser.directory[0]) { parent_row = count; row(".. / Parent"); }
     first_file = count;
     for (size_t i = 0; i < browser.count; ++i) {
@@ -41,8 +41,10 @@ static void scan(void)
     if (browser.more) { next_row = count; row("Next page"); }
     if (!browser.count && !status[0]) snprintf(status, sizeof(status), "Empty folder");
     if (status[0]) row(status);
-    refresh_row = count;
-    row("Reload SD");
+    if (!browser.directory[0]) {
+        refresh_row = count;
+        row("Reload SD");
+    }
     if (selected >= count) selected = count - 1;
 }
 
@@ -102,3 +104,5 @@ static void draw(void)
 }
 
 const app_t files_app = {.title = "Files", .enter = enter, .input = input, .draw = draw};
+/* NES launches the same browser, including its bounded storage and paging. */
+const app_t nes_app = {.title = "NES", .enter = enter, .input = input, .draw = draw};

@@ -100,7 +100,8 @@ static void empty(void) {}
 #define APP(name, label) const app_t name = {.title=label, .draw=empty}
 const app_t light_app = {.title="Light", .enter=enter, .leave=leave, .draw=empty};
 APP(thermometer_app,"Temp"); APP(sound_app,"Sound");
-APP(morse_app,"Morse"); APP(games_app,"Games"); APP(buttons_app,"Buttons");
+APP(morse_app,"Morse"); APP(snake_app,"Snake"); APP(twenty48_app,"2048");
+APP(nes_app,"NES"); APP(buttons_app,"Buttons");
 APP(files_app,"Files");
 bool button_pressed(shell_key_t key) { return held_keys[key]; }
 static bool game_mode, pause_game;
@@ -193,7 +194,7 @@ int main(int argc, char **argv) {
     service_wifi.count=2; service_wifi.policy.scanning=false; service_wifi.scan_revision++;
     settle(); snapshot("wifi-results");
     key(KEY_B,false); assert(left==2); /* Wi-Fi -> home */
-    for (int i=0;i<6;i++) key(KEY_RIGHT,false);
+    for (int i=0;i<8;i++) key(KEY_RIGHT,false);
     key(KEY_A,false); /* Home -> MQTT */
     snapshot("mqtt-setup");
     for(int i=0;i<4;i++) key(KEY_DOWN,false);
@@ -284,8 +285,8 @@ int main(int argc, char **argv) {
     memcpy(watch_panel,panel,sizeof(panel));
     now+=10000; frame(); assert(!memcmp(watch_panel,panel,sizeof(panel)) && timer_alerts==2);
     snapshot("stopwatch-reset");
-    key(KEY_B,false); key(KEY_RIGHT,false);
-    key(KEY_A,false); /* Home -> Settings */
+    key(KEY_B,false); key(KEY_RIGHT,false); key(KEY_RIGHT,false);
+    key(KEY_A,false); /* Home -> Settings, after Files and before About */
     snapshot("appearance");
     key(KEY_A,false); /* First row: Animate off */
     assert(!appearance_params()->style.animate && stored_size && stored[0]==2);
@@ -324,13 +325,13 @@ int main(int argc, char **argv) {
     ui_context_init(&test_context,test_buffer,112);
     assert(!memcmp(&test_context.params,appearance_params(),sizeof(test_context.params)));
     /* Classic/default presets and failed writes retain usable live settings. */
-    appearance_app.enter();
-    for(int i=0;i<150;i++) { now+=10; appearance_app.draw(); }
-    for(int i=0;i<9;i++) { appearance_app.input(KEY_DOWN); now+=10; appearance_app.draw(); }
-    appearance_app.input(KEY_A); appearance_app.draw();
+    settings_app.enter();
+    for(int i=0;i<150;i++) { now+=10; settings_app.draw(); }
+    for(int i=0;i<9;i++) { settings_app.input(KEY_DOWN); now+=10; settings_app.draw(); }
+    settings_app.input(KEY_A); settings_app.draw();
     assert(!appearance_params()->style.animate && appearance_params()->style.radius==0);
-    appearance_app.input(KEY_DOWN); appearance_app.draw();
-    appearance_app.input(KEY_A); appearance_app.draw();
+    settings_app.input(KEY_DOWN); settings_app.draw();
+    settings_app.input(KEY_A); settings_app.draw();
     assert(appearance_params()->style.animate && appearance_params()->style.radius==255);
     fail_save=true;
     saved=*appearance_params(); saved.style.highlight=TM_HIGHLIGHT_CORNERS;

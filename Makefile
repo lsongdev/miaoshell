@@ -10,7 +10,7 @@ MONITOR_PORT_ARG = $(if $(strip $(PORT)),--port "$(PORT)")
 TEST_SOURCES = test/test_logic.c src/services/countdown.c src/services/stopwatch.c src/services/wifi_policy.c src/services/morse.c src/games/snake.c src/games/twenty48.c src/ui/input.c src/ui/keyboard.c ../tinybutton/src/tinybutton.c
 
 MENU_SOURCES = $(shell find ../tinymenu/src -name '*.c')
-UI_TEST_SOURCES = src/ui/keyboard.c test/test_ui.c src/ui/shell.c src/ui/widgets.c src/hal/display.c src/ui/appearance.c src/ui/apps/appearance_app.c src/ui/apps/wifi_app.c src/ui/apps/mqtt_app.c src/ui/apps/clock_app.c src/ui/apps/timer_app.c src/ui/apps/stopwatch_app.c src/services/stopwatch.c src/services/countdown.c src/services/wifi_policy.c $(MENU_SOURCES)
+UI_TEST_SOURCES = src/ui/keyboard.c test/test_ui.c src/ui/shell.c src/ui/widgets.c src/hal/display.c src/ui/appearance.c src/ui/apps/settings_app.c src/ui/apps/wifi_app.c src/ui/apps/mqtt_app.c src/ui/apps/clock_app.c src/ui/apps/timer_app.c src/ui/apps/stopwatch_app.c src/services/stopwatch.c src/services/countdown.c src/services/wifi_policy.c $(MENU_SOURCES)
 NES_SOURCES = $(wildcard lib/nofrendo/src/nes/*.c) $(wildcard lib/nofrendo/src/mappers/*.c) src/emulators/nes_image.c src/emulators/nes_rom.c src/emulators/nes_player.c
 NES_TEST_FLAGS = -std=gnu11 -Wall -Wextra -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -Wno-format -Wno-sign-compare -fsanitize=address,undefined -Ilib/nofrendo/src -Isrc
 

@@ -11,6 +11,7 @@
 #include "esp_log.h"
 #include "esp_system.h"
 #include "nvs_flash.h"
+#include <stdio.h>
 #ifdef XIAOMIAO_I2C_DIAGNOSTICS
 #include "hal/motion.h"
 #endif
@@ -49,6 +50,9 @@ void firmware_init(void)
     ESP_ERROR_CHECK(wifi_manager_init());
     ESP_ERROR_CHECK(mqtt_service_init());
     shell_init();
+    printf("Ready: free heap %u, minimum %u, largest internal block %u bytes\n",
+        (unsigned)esp_get_free_heap_size(), (unsigned)esp_get_minimum_free_heap_size(),
+        (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
     ESP_LOGI(TAG, "Ready, free heap %u bytes", (unsigned)esp_get_free_heap_size());
     ESP_LOGI(TAG, "PSRAM %u, internal free %u, largest internal block %u bytes",
         (unsigned)heap_caps_get_total_size(MALLOC_CAP_SPIRAM),
