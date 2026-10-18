@@ -14,6 +14,7 @@
 | Sound | 左右键按 100 Hz 调节 100–4000 Hz，A 试听 200 ms |
 | Morse | 摩尔斯电码：A 键当电键练习并实时解码（左键删除、右键清空）；编辑消息并以 5–30 WPM 由蜂鸣器播放；A–Z、0–9 码表 |
 | Games | 贪吃蛇（方向键控制，A 暂停）和 2048（方向键滑动，结束后 A 重开），最高分保存在 NVS |
+| Files | SDCard 分页文件管理，浏览文件夹并选择 `.nes` 启动独立 NES 模拟器 App |
 | MQTT | 编辑连接参数、连接 MQTT 3.1.1、QoS 1 发布 |
 | Clock | UTC+8 数字时钟、秒数、日期与星期；联网后自动校时，断网后继续计时 |
 | Timer | 1 秒–99 分 59 秒倒计时，开始／暂停／恢复／重置，后台继续计时，到时提示并鸣响 3 秒 |
@@ -73,20 +74,34 @@ Wi-Fi 由一个 FreeRTOS 任务独占管理，UI 只提交命令并读取加锁�
 
 设备取得 IP 后通过 NTP 校时，时区 UTC+8；同步前状态栏不显示时间，断网后继续计时。
 
+## SDCard 文件管理与 NES
+
+使用 FAT32 格式的 SD 卡，把未压缩 `.nes` 文件放在根目录或任意子目录，例如 `roms/nes/game.nes`。开机尝试挂载 SD，失败不会格式化卡，也不会阻止进入主页。
+
+主页打开 `Files`：上下选择、A 打开文件夹或 NES ROM，B 返回上级，根目录 B 回主页；长按 B 回主页。每页最多缓存 8 个文件／文件夹，按文件系统顺序列出，用 `Previous page` / `Next page` 翻页。隐藏文件和 macOS `._` 资源文件不显示，其他文件可列出但暂不支持打开。重新插卡后选择 `Reload SD` 重新挂载；不要在游戏运行中拔卡。
+
+选择 `.nes` 后进入独立 NES App，退出后回到原文件夹和选择位置。方向键与 A/B 支持持续按住、组合操作；游戏中长按 A+B 约 800 ms 打开暂停菜单：`Resume` 继续，`Start` / `Select` 发送对应按键后继续，`Exit to Files` 退出。暂停菜单短按 B 继续，长按 B 回主页。菜单原有的 B 独占／长按行为只用于非游戏画面。
+
+首版使用 Nofrendo 核心，支持传统 iNES 格式及 mapper 0/1/2/3/4/7，文件总大小上限 2 MiB；容量仍受可用内存限制。拒绝 NES 2.0、FDS、NSF、ZIP、额外 PRG RAM、长度错误及脏头部。ROM 和 NES 帧缓冲优先分配到已探测的 PSRAM，没有 PSRAM 时尝试内部内存并预留工作空间，分配失败会显示错误并允许返回。
+
+游戏使用完整 160×128 屏幕，NES 画面保比例缩放为 136×128，左右留黑边；按 NTSC/PAL 的 60/50 Hz 时序调度，每两帧输出一次画面，实际运行速度需要实机测量。Wi-Fi、MQTT 和计时服务继续运行。当前静音，尚无电池存档或即时存档持久化；退出游戏后重新加载会从头开始。About 增加实际可用 PSRAM 容量和已挂载 SD 容量，串口也输出内存诊断。
+
+核心来源、固定提交、许可证与本地修改见 [lib/nofrendo/README.md](lib/nofrendo/README.md)。主机测试使用自建 ROM 验证加载、CPU/PPU、输入、分配失败恢复、各 mapper 初始化和 App 导航，不包含商业游戏 ROM。当前尚未烧录验证 SD/LCD 共用线路、实际帧率和具体游戏兼容性。
+
 ## 硬件
 
 ESP32，ST7735 黑标屏，160×128 横屏，旋转值 3。更换板卡需检查 include/BoardConfig.h。
 
 | 资源 | 引脚 |
 | --- | --- |
-| 屏幕 SCK / MOSI / CS / DC / RESET | 18 / 23 / 5 / 4 / 19 |
+| 屏幕 SCK / MOSI / CS / DC | 18 / 23 / 5 / 4，使用软件复位 |
 | 上 / 下 / 左 / 右 / A / B | 2 / 13 / 27 / 35 / 34 / 12 |
 | 光照 / 热敏电阻 | 36 / 39 |
 | I²C SDA / SCL | 21 / 15 |
 | 蜂鸣器 | 14 |
-| SD CS | 22，未启用 |
+| SD SCK / MOSI / MISO / CS | 18 / 23 / 19 / 22，与屏幕共享 SPI2 |
 
-GPIO34 和 GPIO35 使用外部上拉。SD 保持取消选择；GPIO19 当前用于屏幕复位，不作为 SPI MISO。
+GPIO34 和 GPIO35 使用外部上拉。GPIO19 保持 MISO 输入，屏幕通过 ST7735 `SWRESET` 命令复位，不再驱动旧引脚表中的 RES。SPI 总线统一初始化，启动时先让 SD 进入 SPI 模式，再初始化屏幕；无卡也可使用 Shell。该接法参考[小喵社区驱动的共享总线说明](https://github.com/LNC0831/xiaomiao-esp32#关键设计)，实体板修订仍需实机确认。
 
 NTC 参考参数是 10 kΩ 串联电阻、25°C 时 10 kΩ、Beta=3950，参数集中在 BoardConfig.h。ADC 使用 ESP-IDF 校准接口；上述温度电路和光照算法仍需实机校准。
 
@@ -128,6 +143,8 @@ partitions.csv 显式保留此前 Arduino 默认的 NVS、OTA 和数据分区布
 src/main.cpp                Arduino setup/loop 入口，仅调用 firmware.h
 src/firmware.*              启动顺序、版本信息、主循环
 src/hal/st7735.*            原生 SPI ST7735 面板驱动
+src/hal/spi_bus.*           LCD/SD 共用 SPI2 总线初始化
+src/hal/sdcard.*            SDSPI + FATFS 挂载与重试
 src/hal/display.*           帧缓冲、绘图与位图文字、变化行刷新
 src/hal/hardware.*          GPIO 按键、ADC、蜂鸣器、NTP
 src/hal/motion.*             可选 I²C、MPU6050、HMC5883L 驱动
@@ -143,6 +160,9 @@ src/ui/widgets.*            tinymenu 列表／帧缓冲适配、状态栏和通�
 src/ui/apps/*.c             各应用页面
 src/services/morse.*        摩尔斯编码、电键解码和播放时序（纯 C，可主机测试）
 src/games/*                 贪吃蛇与 2048 规则（纯 C，可主机测试）
+src/services/file_browser.* 有界目录分页与路径处理（可主机测试）
+src/emulators/*             NES 文件校验、内存加载与核心适配
+lib/nofrendo/               固定版本的 NES 核心与六个 mapper
 scripts/version.py          用 git describe 生成 FIRMWARE_VERSION
 ```
 

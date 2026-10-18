@@ -17,7 +17,7 @@
 
 static const app_t *const apps[] = {
     &wifi_app, &light_app, &thermometer_app, &sound_app, &morse_app,
-    &games_app, &mqtt_app, &clock_app, &timer_app, &stopwatch_app, &appearance_app, &about_app,
+    &games_app, &mqtt_app, &clock_app, &timer_app, &stopwatch_app, &appearance_app, &files_app, &about_app,
 };
 #define APP_COUNT ((int)(sizeof(apps) / sizeof(apps[0])))
 
@@ -33,6 +33,15 @@ static unsigned home_revision;
 static wifi_snapshot_t wifi;
 
 static uint32_t last_frame;
+static bool drain_keys;
+
+static bool gameplay(void) { return active && active->gameplay && active->gameplay(); }
+static bool any_key_pressed(void)
+{
+    for (int i = 0; i < KEY_NONE; i++)
+        if (button_pressed((shell_key_t)i)) return true;
+    return false;
+}
 
 static struct {
     char text[64];
@@ -97,7 +106,7 @@ static void go_home(void)
     notice.text[0] = 0;
 }
 
-static void close_app(void)
+void shell_close_app(void)
 {
     if (active && active->leave) active->leave();
     active = parent_count ? parents[--parent_count] : NULL;
@@ -138,7 +147,7 @@ static void dispatch(shell_key_t key)
 {
     if (editor.open) editor_input(key);
     else if (!active) home_input(key);
-    else if (!(active->input && active->input(key)) && key == KEY_B) close_app();
+    else if (!(active->input && active->input(key)) && key == KEY_B) shell_close_app();
 }
 
 /* ---- Drawing --------------------------------------------------------------- */
@@ -209,6 +218,11 @@ static void draw_editor(void)
 
 static void draw(void)
 {
+    if (gameplay()) {
+        active->draw();
+        display_flush();
+        return;
+    }
     char clock[6];
     bool clock_known = clock_text(clock);
     int bars = wifi.policy.state == NET_ONLINE ? ui_rssi_bars(wifi.rssi) : 0;
@@ -269,9 +283,21 @@ void shell_tick(void)
     for (int i = 0; i < APP_COUNT; i++)
         if (apps[i]->background_tick) apps[i]->background_tick(now);
     buzzer_tick(now);
+    bool was_gameplay = gameplay();
+    /* Sample held keys before running a game frame. Drain releases after mode
+       changes so the pause chord cannot become a menu B-click. */
+    if (was_gameplay || drain_keys) {
+        buttons_poll(now, NULL, NULL);
+        if (!any_key_pressed()) drain_keys = false;
+        if (active && active->tick) active->tick(now);
+        if (was_gameplay != gameplay()) drain_keys = true;
+        draw();
+        return;
+    }
     if (active && active->tick) active->tick(now);
     bool input = false;
     buttons_poll(now, on_input, &input);
+    if (was_gameplay != gameplay()) drain_keys = true;
     if (!input && now - last_frame < FRAME_INTERVAL_MS) return;
     last_frame = now;
     draw();

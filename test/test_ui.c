@@ -36,6 +36,7 @@ static uint16_t panel[LCD_WIDTH * LCD_HEIGHT];
 static uint32_t now;
 static shell_key_t pending = KEY_NONE;
 static bool pending_long;
+static bool held_keys[KEY_NONE];
 static int entered, left, committed, about_entered;
 static char result[129];
 static wifi_snapshot_t service_wifi;
@@ -90,7 +91,7 @@ void buttons_poll(uint32_t time, input_handler_t handler, void *user) {
     if (pending != KEY_NONE) {
         shell_key_t key = pending;
         pending = KEY_NONE;
-        handler(key, pending_long, user);
+        if (handler) handler(key, pending_long, user);
     }
 }
 static void enter(void) { entered++; }
@@ -100,6 +101,24 @@ static void empty(void) {}
 const app_t light_app = {.title="Light", .enter=enter, .leave=leave, .draw=empty};
 APP(thermometer_app,"Temp"); APP(sound_app,"Sound");
 APP(morse_app,"Morse"); APP(games_app,"Games"); APP(buttons_app,"Buttons");
+APP(files_app,"Files");
+bool button_pressed(shell_key_t key) { return held_keys[key]; }
+static bool game_mode, pause_game;
+static unsigned game_inputs, game_ticks, game_leaves;
+static bool game_active(void) { return game_mode; }
+static void game_tick(uint32_t time) {
+    (void)time; game_ticks++;
+    if (pause_game) { game_mode=false; pause_game=false; }
+}
+static bool game_input(shell_key_t key) { (void)key; game_inputs++; return true; }
+static void game_leave(void) { game_leaves++; }
+static void game_draw(void) {
+    display_fill_rect(0, game_mode ? 0 : 16, LCD_WIDTH, game_mode ? LCD_HEIGHT : LCD_HEIGHT-16, COLOR_ACCENT);
+}
+static const app_t test_game = {
+    .title="Test NES", .tick=game_tick, .input=game_input,
+    .leave=game_leave, .draw=game_draw, .gameplay=game_active,
+};
 static void enter_about(void) { about_entered++; }
 const app_t about_app = {.title="About", .enter=enter_about, .draw=empty};
 static void frame(void) { now += 10; shell_tick(); }
@@ -163,7 +182,7 @@ int main(int argc, char **argv) {
     for (int i=0;i<12;i++) options[i]=(tm_option){.text="Network",.kind=TM_OPTION_INT,.val=i};
     ui_menu(16,112,12,11,options);
     ui_menu(16,112,1,0,options);
-    /* Wi-Fi is first; Settings and About are the last two entries. */
+    /* Wi-Fi is first and About remains last. */
     key(KEY_LEFT,false); key(KEY_LEFT,false); key(KEY_A,false); assert(about_entered==1);
     key(KEY_B,false); key(KEY_RIGHT,false); key(KEY_A,false); /* Home -> Wi-Fi */
     assert(entered==2 && scans==0);
@@ -174,8 +193,7 @@ int main(int argc, char **argv) {
     service_wifi.count=2; service_wifi.policy.scanning=false; service_wifi.scan_revision++;
     settle(); snapshot("wifi-results");
     key(KEY_B,false); assert(left==2); /* Wi-Fi -> home */
-    key(KEY_LEFT,false); key(KEY_LEFT,false); key(KEY_LEFT,false); key(KEY_LEFT,false);
-    key(KEY_LEFT,false); key(KEY_LEFT,false);
+    for (int i=0;i<6;i++) key(KEY_RIGHT,false);
     key(KEY_A,false); /* Home -> MQTT */
     snapshot("mqtt-setup");
     for(int i=0;i<4;i++) key(KEY_DOWN,false);
@@ -321,5 +339,18 @@ int main(int argc, char **argv) {
     fail_save=false;
     stored[0]=255; appearance_load(); /* Invalid version falls back to defaults. */
     assert(appearance_home_layout()==TM_MENU_TILE && appearance_params()->style.highlight==TM_HIGHLIGHT_FILL);
+    /* Games own the whole screen and held keys. Long B events and the A+B
+       release must never escape into shell navigation or the pause menu. */
+    game_mode=true; shell_open_app(&test_game); shell_notify("Hidden in gameplay"); frame();
+    assert(game_ticks && !game_inputs && !game_leaves);
+    for (size_t i=0;i<sizeof(panel)/sizeof(panel[0]);i++)
+        assert(panel[i]==__builtin_bswap16(COLOR_ACCENT));
+    held_keys[KEY_B]=true; pending=KEY_B; pending_long=true; frame();
+    assert(!game_inputs && !game_leaves && game_mode);
+    held_keys[KEY_A]=true; pause_game=true; frame(); assert(!game_mode);
+    memset(held_keys,0,sizeof(held_keys)); pending=KEY_B; pending_long=false; frame();
+    assert(!game_inputs && !game_leaves); /* Release event was drained. */
+    pending=KEY_A; frame(); assert(game_inputs==1);
+    shell_close_app(); assert(game_leaves==1);
     puts("Shell navigation, editing, appearance, persistence and rendering tests passed");
 }

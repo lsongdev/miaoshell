@@ -1,0 +1,15 @@
+{
+  "name": "xiaomiao-nofrendo",
+  "version": "3.0.0",
+  "build": {
+    "flags": [
+      "-O3",
+      "-Wno-unused-variable",
+      "-Wno-format",
+      "-Wno-unused-function"
+    ],
+    "srcFilter": [
+      "+<*>"
+    ]
+  }
+}

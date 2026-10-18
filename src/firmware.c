@@ -1,6 +1,9 @@
 #include "firmware.h"
 #include "hal/display.h"
 #include "hal/hardware.h"
+#include "hal/spi_bus.h"
+#include "hal/sdcard.h"
+#include "esp_heap_caps.h"
 #include "services/mqtt_service.h"
 #include "services/wifi_manager.h"
 #include "ui/shell.h"
@@ -33,6 +36,9 @@ void firmware_init(void)
        this only confirms it is usable before services read their settings. */
     ESP_ERROR_CHECK(nvs_flash_init());
     ESP_ERROR_CHECK(hardware_init());
+    ESP_ERROR_CHECK(shared_spi_init());
+    /* A missing/unformatted card must not prevent the shell from booting. */
+    sdcard_mount();
     ESP_ERROR_CHECK(display_init());
     shell_splash();
 
@@ -44,6 +50,10 @@ void firmware_init(void)
     ESP_ERROR_CHECK(mqtt_service_init());
     shell_init();
     ESP_LOGI(TAG, "Ready, free heap %u bytes", (unsigned)esp_get_free_heap_size());
+    ESP_LOGI(TAG, "PSRAM %u, internal free %u, largest internal block %u bytes",
+        (unsigned)heap_caps_get_total_size(MALLOC_CAP_SPIRAM),
+        (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+        (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
 }
 
 void firmware_loop(void)

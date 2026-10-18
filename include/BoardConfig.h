@@ -1,12 +1,14 @@
 #pragma once
 /* XiaoMiao handheld board definition. Check every value before porting. */
 
-/* ST7735 display on SPI2; the SD slot shares the bus and stays deselected. */
+/* ST7735 and SD share SPI2. GPIO19 must remain MISO input; reset the LCD
+   with SWRESET, never drive the pin labelled RES in older pin tables. */
 #define TFT_CS 5
 #define TFT_DC 4
-#define TFT_RESET 19
+#define TFT_RESET -1
 #define SPI_CLOCK 18
 #define SPI_MOSI 23
+#define SPI_MISO 19
 #define SD_CS 22
 #define LCD_WIDTH 160
 #define LCD_HEIGHT 128

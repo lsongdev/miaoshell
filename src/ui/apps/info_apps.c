@@ -5,6 +5,7 @@
 #include "ui/widgets.h"
 #include "firmware.h"
 #include "hal/hardware.h"
+#include "hal/sdcard.h"
 #include "esp_chip_info.h"
 #include "esp_flash.h"
 #include "esp_heap_caps.h"
@@ -15,7 +16,7 @@
 static int selected;
 static const char *const labels[] = {
     "Firmware", "Version", "Built", "SDK", "Display", "Chip", "CPU",
-    "Free RAM", "Min free", "Flash", "Uptime", "Battery",
+    "Free RAM", "Min free", "Flash", "Uptime", "Battery", "PSRAM", "SDCard",
 };
 #define ROW_COUNT ((int)(sizeof(labels) / sizeof(labels[0])))
 static void enter(void) { selected = 0; }
@@ -48,6 +49,11 @@ static void draw(void)
     snprintf(values[10], sizeof(values[10]), "%ud %02u:%02u:%02u", (unsigned)(seconds / 86400),
              (unsigned)(seconds / 3600 % 24), (unsigned)(seconds / 60 % 60), (unsigned)(seconds % 60));
     snprintf(values[11], sizeof(values[11]), "Not available");
+    snprintf(values[12], sizeof(values[12]), "%u KB",
+        (unsigned)(heap_caps_get_total_size(MALLOC_CAP_SPIRAM) / 1024));
+    if (sdcard_mounted())
+        snprintf(values[13], sizeof(values[13]), "%llu MB", sdcard_capacity() / (1024 * 1024));
+    else snprintf(values[13], sizeof(values[13]), "Unavailable");
     for (int i = 0; i < ROW_COUNT; i++)
         options[i] = (tm_option){.text=labels[i], .kind=TM_OPTION_TEXT, .content=values[i], .mark=' '};
     ui_menu(UI_LIST_Y, LCD_HEIGHT - UI_LIST_Y, ROW_COUNT, selected, options);

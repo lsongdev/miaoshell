@@ -1,4 +1,5 @@
 #include "st7735.h"
+#include "spi_bus.h"
 #include <stdbool.h>
 #include <stddef.h>
 #include "BoardConfig.h"
@@ -8,7 +9,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
-#define SPI_HOST_ID SPI2_HOST
+#define SPI_HOST_ID SHARED_SPI_HOST
 #define SPI_CLOCK_HZ 20000000
 
 enum {
@@ -77,28 +78,17 @@ static void configure_panel(void)
 
 esp_err_t st7735_init(void)
 {
-    /* The SD card shares the bus; keep it deselected. */
+    ESP_RETURN_ON_ERROR(shared_spi_init(), TAG, "spi bus");
     gpio_config_t pins = {
-        .pin_bit_mask = (1ULL << TFT_DC) | (1ULL << TFT_RESET) | (1ULL << SD_CS),
+        .pin_bit_mask = (1ULL << TFT_DC),
         .mode = GPIO_MODE_OUTPUT,
     };
     ESP_RETURN_ON_ERROR(gpio_config(&pins), TAG, "gpio");
-    gpio_set_level(SD_CS, 1);
-
-    spi_bus_config_t bus = {
-        .mosi_io_num = SPI_MOSI, .miso_io_num = -1, .sclk_io_num = SPI_CLOCK,
-        .quadwp_io_num = -1, .quadhd_io_num = -1,
-        .max_transfer_sz = LCD_WIDTH * LCD_HEIGHT * 2,
-    };
-    ESP_RETURN_ON_ERROR(spi_bus_initialize(SPI_HOST_ID, &bus, SPI_DMA_CH_AUTO), TAG, "spi bus");
     spi_device_interface_config_t device = {
         .clock_speed_hz = SPI_CLOCK_HZ, .mode = 0, .spics_io_num = TFT_CS, .queue_size = 1,
     };
     ESP_RETURN_ON_ERROR(spi_bus_add_device(SPI_HOST_ID, &device, &spi), TAG, "spi device");
 
-    gpio_set_level(TFT_RESET, 1); wait_ms(20);
-    gpio_set_level(TFT_RESET, 0); wait_ms(20);
-    gpio_set_level(TFT_RESET, 1); wait_ms(120);
     configure_panel();
     return ESP_OK;
 }

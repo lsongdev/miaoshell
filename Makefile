@@ -11,6 +11,8 @@ TEST_SOURCES = test/test_logic.c src/services/countdown.c src/services/stopwatch
 
 MENU_SOURCES = $(shell find ../tinymenu/src -name '*.c')
 UI_TEST_SOURCES = src/ui/keyboard.c test/test_ui.c src/ui/shell.c src/ui/widgets.c src/hal/display.c src/ui/appearance.c src/ui/apps/appearance_app.c src/ui/apps/wifi_app.c src/ui/apps/mqtt_app.c src/ui/apps/clock_app.c src/ui/apps/timer_app.c src/ui/apps/stopwatch_app.c src/services/stopwatch.c src/services/countdown.c src/services/wifi_policy.c $(MENU_SOURCES)
+NES_SOURCES = $(wildcard lib/nofrendo/src/nes/*.c) $(wildcard lib/nofrendo/src/mappers/*.c) src/emulators/nes_image.c src/emulators/nes_rom.c src/emulators/nes_player.c
+NES_TEST_FLAGS = -std=gnu11 -Wall -Wextra -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -Wno-format -Wno-sign-compare -fsanitize=address,undefined -Ilib/nofrendo/src -Isrc
 
 .PHONY: all build flash monitor flash-monitor test clean help
 .DEFAULT_GOAL := help
@@ -38,6 +40,12 @@ test: ## Run host logic and UI rendering tests
 	"$(BUILD_DIR)/wifi-ui-tests"
 	$(CC) -std=gnu11 -Wall -Wextra -Werror -Wno-unused-parameter -fsanitize=address,undefined -Itest/host -Isrc -Iinclude -I../tinybutton/src -I../tinymenu/src test/test_sensors.c src/ui/apps/sensor_apps.c $(MENU_SOURCES) -lm -o "$(BUILD_DIR)/sensor-tests"
 	"$(BUILD_DIR)/sensor-tests" "$(BUILD_DIR)"
+	$(CC) -std=gnu11 -Wall -Wextra -Werror -fsanitize=address,undefined -Isrc test/test_files.c src/services/file_browser.c -o "$(BUILD_DIR)/file-tests"
+	"$(BUILD_DIR)/file-tests"
+	$(CC) $(NES_TEST_FLAGS) -include test/nes_alloc.h test/test_nes.c $(NES_SOURCES) -lm -o "$(BUILD_DIR)/nes-tests"
+	UBSAN_OPTIONS=halt_on_error=1 "$(BUILD_DIR)/nes-tests"
+	$(CC) $(NES_TEST_FLAGS) -Itest/host -Iinclude -I../tinybutton/src -I../tinymenu/src -DSDCARD_ROOT='"$(BUILD_DIR)/sdcard-test"' test/test_emulator_ui.c src/ui/apps/files_app.c src/ui/apps/emulator_app.c src/services/file_browser.c $(NES_SOURCES) -lm -o "$(BUILD_DIR)/emulator-ui-tests"
+	UBSAN_OPTIONS=halt_on_error=1 "$(BUILD_DIR)/emulator-ui-tests"
 
 clean: ## Remove build output
 	$(PIO) run -e "$(ENV)" -t clean
