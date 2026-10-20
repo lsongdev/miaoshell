@@ -35,7 +35,7 @@ int main(int argc, char **argv) {
     key(KEY_UP,false); key(KEY_DOWN,false); key(KEY_RIGHT,false); key(KEY_A,false);
     assert(entered==1);
     shell_edit("Name", "", 3, chained); settle();
-    key(KEY_A,false); key(KEY_A,false); /* into the first row, type a: back on the row */
+    key(KEY_A,false); /* type a */
     key(KEY_UP,false); key(KEY_LEFT,false); /* the d-pad: up to Aa, wrap left to OK */
     key(KEY_A,false);
     assert(committed==1 && !strcmp(result,"a"));
