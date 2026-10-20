@@ -87,7 +87,7 @@ int main(int argc, char **argv) {
     shell_home();
 
     assert(shell_open_app(&editor_parent));
-    key(KEY_B, false); key(KEY_A, false);
+    key(KEY_B, false); key(KEY_A, false); key(KEY_A, false);
     key(KEY_UP, false); key(KEY_LEFT, false); key(KEY_A, false);
     assert(committed == 1 && !strcmp(result, "a")); /* B did not dismiss the new editor. */
     shell_home(); committed = 0;
@@ -97,7 +97,7 @@ int main(int argc, char **argv) {
     for (size_t i = 0; i < 5; i++) assert(shell_open_app(&stack[i]));
     shell_edit("Keep editor on rejected navigation", "", 3, done);
     assert(!shell_open_app(&stack[5]));
-    key(KEY_A, false);
+    key(KEY_A, false); key(KEY_A, false);
     key(KEY_UP, false); key(KEY_LEFT, false); key(KEY_A, false);
     assert(committed == 1 && !strcmp(result, "a"));
     shell_home();

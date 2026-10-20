@@ -66,14 +66,19 @@ int main(int argc,char **argv) {
         shell_close_app();
     }
     shell_edit("Password","",63,done); settle(); snapshot("board-editor");
-    key(KEY_A,false); // 'a'
+    key(KEY_A,false); key(KEY_A,false); // into the first row, type 'a'
 #if BOARD_TWO_BUTTONS
-    for (int i=0;i<44;i++) key(KEY_DOWN,false);
+    key(KEY_DOWN,false); key(KEY_A,false); // the next row, into it
+    key(KEY_DOWN,false); key(KEY_A,false); // 'l'
+    key(KEY_B,false); // done: the actions, at OK
 #else
-    key(KEY_UP,false);
-    for (int i=0;i<4;i++) key(KEY_RIGHT,false);
+    key(KEY_UP,false); key(KEY_LEFT,false); // the d-pad: up to Aa, wrap left to OK
 #endif
     snapshot("board-editor-save"); key(KEY_A,false);
+#if BOARD_TWO_BUTTONS
+    assert(committed==1 && !strcmp(result,"al"));
+#else
     assert(committed==1 && !strcmp(result,"a"));
+#endif
     puts("Board UI navigation, visible pages, timer editing and password entry passed");
 }
