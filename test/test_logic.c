@@ -3,7 +3,6 @@
 #include <string.h>
 #include "services/wifi_policy.h"
 #include "ui/input.h"
-#include "ui/keyboard.h"
 #include "hal/sensor_math.h"
 #include "apps/morse/morse.h"
 #include "apps/timer/countdown.h"
@@ -411,49 +410,12 @@ static void stopwatch_rules(void) {
     assert(w.elapsed_ms==10 && w.state==STOPWATCH_RUNNING);
     stopwatch_reset(&w); stopwatch_tick(&w,4000); assert(w.elapsed_ms==0);
 }
-static void keyboard_rules(void) {
-    keyboard_t k; keyboard_begin(&k,"",3);
-    keyboard_input(&k,KEY_A); keyboard_input(&k,KEY_RIGHT); keyboard_input(&k,KEY_A);
-    keyboard_input(&k,KEY_RIGHT); keyboard_input(&k,KEY_A); keyboard_input(&k,KEY_A);
-    assert(!strcmp(k.text,"abc"));
-    keyboard_input(&k,KEY_UP); /* wrap to bottom controls, column 2 (space) */
-    keyboard_input(&k,KEY_RIGHT); keyboard_input(&k,KEY_A);
-    assert(!strcmp(k.text,"ab"));
-    keyboard_input(&k,KEY_RIGHT); assert(keyboard_input(&k,KEY_A)==ACCEPTED);
-    assert(keyboard_input(&k,KEY_B)==CANCELLED);
-    keyboard_begin(&k,"abcdef",2); assert(!strcmp(k.text,"ab"));
-    keyboard_begin(&k,"",128); keyboard_input(&k,KEY_UP);
-    assert(k.row==4); keyboard_input(&k,KEY_LEFT); assert(k.column==4);
-    keyboard_input(&k,KEY_RIGHT); assert(k.column==0);
-    keyboard_input(&k,KEY_A); assert(k.page==1);
-    keyboard_input(&k,KEY_A); assert(k.page==0);
-    keyboard_input(&k,KEY_RIGHT); keyboard_input(&k,KEY_A); assert(k.page==2);
-    keyboard_input(&k,KEY_A); assert(k.page==0);
-    char all[95]={0};
-    for (int page=0;page<3;page++) {
-        k.page=page;
-        for (int i=0;i<40;i++) all[(unsigned char)keyboard_keys(&k)[i]-32]=1;
-    }
-    for (int c=33;c<=126;c++) assert(all[c-32]);
-    keyboard_begin(&k,"",128); keyboard_input(&k,KEY_UP);
-    keyboard_input(&k,KEY_RIGHT); keyboard_input(&k,KEY_RIGHT);
-    keyboard_input(&k,KEY_A); assert(!strcmp(k.text," "));
-    keyboard_begin(&k, "", 128);
-    for (int i = 0; i < 45; i++) {
-        assert(k.row * 10 + k.column == i);
-        keyboard_step(&k, true);
-    }
-    assert(k.row == 0 && k.column == 0);
-    keyboard_step(&k, false);
-    assert(k.row == 4 && k.column == 4);
-    assert(keyboard_input(&k, KEY_A) == ACCEPTED);
-}
 int main(void) {
     credentials(); scan_results(); scan_connection_race(); pause_and_switch(); retry_and_auth();
     timeouts_and_rollover(); switch_during_scan(); auth_budget_is_consecutive();
     randomized_interleavings(); sensor_math(); input_buttons();
     morse_table(); morse_keyer(); morse_player(); snake_rules(); t48_rules();
     countdown_rules();
-    stopwatch_rules(); keyboard_rules();
+    stopwatch_rules();
     puts("C Wi-Fi policy, credential, button, navigation, Morse and game tests passed");
 }

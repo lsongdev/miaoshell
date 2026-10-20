@@ -29,7 +29,7 @@ jobs:
         run: |
           AUTH_HEADER="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
           git -c http.extraheader="$AUTH_HEADER" clone https://github.com/lsongdev/tinymenu.git ../tinymenu
-          git -C ../tinymenu checkout a59b5b082676ee26153fce0d4624be8d36bf1498
+          git -C ../tinymenu checkout f32fa44d9062afb621c61d12443141c85acde2dc
           git clone https://github.com/lsongdev/tinybutton.git ../tinybutton
           git -C ../tinybutton checkout e733115232fa535daed50a9b701b01c90ed1690b
 

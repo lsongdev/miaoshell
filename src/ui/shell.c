@@ -3,7 +3,6 @@
 #include <string.h>
 #include "apps/app.h"
 #include "input.h"
-#include "keyboard.h"
 #include "theme.h"
 #include "widgets.h"
 #include "apps/registry.h"
@@ -44,12 +43,18 @@ static struct {
     uint32_t until;
 } notice;
 
+/* Text entry: tinymenu's full-screen keyboard over an empty page of its own UI. */
 static struct {
     bool open;
     char title[28];
-    keyboard_t keyboard;
+    char text[129], draft[129];
+    tm_ui ui;
+    tm_list_page base;
+    tm_text_input_popup input;
+    uint32_t last;
     shell_edit_done_t done;
 } editor;
+static uint8_t editor_buffer[LCD_WIDTH * ((LCD_HEIGHT + 7) / 8)];
 
 /* ---- Services for apps ---------------------------------------------------- */
 
@@ -66,8 +71,17 @@ static const char *current_notice(void)
 
 void shell_edit(const char *title, const char *initial, size_t limit, shell_edit_done_t done)
 {
+    static tm_option base_option[1];
+    if (limit > sizeof(editor.text) - 1) limit = sizeof(editor.text) - 1;
     snprintf(editor.title, sizeof(editor.title), "%s", title);
-    keyboard_begin(&editor.keyboard, initial, limit);
+    snprintf(editor.text, limit + 1, "%s", initial);
+    base_option[0] = (tm_option){.text = editor.title};
+    ui_context_init(&editor.ui, editor_buffer, LCD_HEIGHT);
+    tm_list_page_init(&editor.base, &editor.ui, 1, base_option, TM_LIST_NORMAL, NULL);
+    tm_text_input_popup_init(&editor.input, &editor.ui, editor.title, editor.text, editor.draft,
+                             limit + 1, NULL, NULL);
+    tm_jump_to_page(&editor.base, &editor.input);
+    editor.last = hardware_millis();
     editor.done = done;
     editor.open = true;
     input_revision++;
@@ -129,20 +143,27 @@ static const tm_msg key_messages[KEY_NONE] = {
 static void editor_input(shell_key_t key)
 {
 #if BOARD_TWO_BUTTONS
+    /* Two buttons step through every key in turn. */
     if (key==KEY_UP || key==KEY_DOWN) {
-        keyboard_step(&editor.keyboard, key == KEY_DOWN);
+        tm_ui_send(&editor.ui, key == KEY_DOWN ? TM_MSG_NEXT : TM_MSG_PREV);
         return;
     }
 #endif
-    edit_result_t result = keyboard_input(&editor.keyboard, key);
-    if (result == EDITING) return;
+    if (key < KEY_NONE) tm_ui_send(&editor.ui, key_messages[key]);
+}
+
+/* After a frame: hands a finished edit to its owner. */
+static void editor_finish(void)
+{
+    tm_text_input_result result = editor.input.result;
+    if (result == TM_TEXT_INPUT_EDITING) return;
     shell_edit_done_t done = editor.done;
     /* Close before invoking callbacks, which may open another editor. */
-    char value[sizeof(editor.keyboard.text)];
-    memcpy(value, editor.keyboard.text, sizeof(value));
+    char value[sizeof(editor.text)];
+    memcpy(value, editor.text, sizeof(value));
     editor.open = false;
     input_revision++;
-    if (result == ACCEPTED && done) done(value);
+    if (result == TM_TEXT_INPUT_SAVED && done) done(value);
 }
 
 static void home_input(shell_key_t key)
@@ -202,77 +223,6 @@ static void draw_home(void)
     }
 }
 
-static void draw_editor(void)
-{
-    const keyboard_t *k = &editor.keyboard;
-    char count[12];
-    snprintf(count, sizeof(count), "%u/%u", (unsigned)k->length, (unsigned)k->limit);
-    int count_x = LCD_WIDTH - UI_MARGIN - display_text_width(count, 1);
-#if !LCD_HEIGHT_COMPACT
-    display_text(count_x, 3, COLOR_MUTED, 1, count);
-    display_text_fit(UI_MARGIN, 3, count_x - UI_MARGIN - 6, COLOR_TEXT, 1, editor.title);
-#else
-    (void)count_x;
-#endif
-
-#if LCD_HEIGHT_COMPACT
-    size_t visible_chars=(LCD_WIDTH-6)/DISPLAY_CHAR_WIDTH;
-    const char *tail=k->text+(k->length>visible_chars ? k->length-visible_chars : 0);
-    display_text_fit(3,2,LCD_WIDTH-6,COLOR_TEXT,1,tail);
-    const char *keys=keyboard_keys(k);
-    if (k->row<4) {
-        for (int c=0;c<10;c++) {
-            int x=c*(LCD_WIDTH/10);
-            bool chosen=c==k->column;
-            if (chosen) display_fill_rect(x,LCD_HEIGHT-25,LCD_WIDTH/10,12,COLOR_ACCENT);
-            display_glyph(x+2,LCD_HEIGHT-23,chosen ? COLOR_ON_ACCENT : COLOR_TEXT,1,keys[k->row*10+c]);
-        }
-        display_printf(3,LCD_HEIGHT-10,COLOR_MUTED,1,"Row %u/4",(unsigned)k->row+1);
-    } else {
-        static const char *const controls[]={"abc","123","Space","Del","OK"};
-        display_text_fit(3,LCD_HEIGHT-23,LCD_WIDTH-6,COLOR_ACCENT,1,controls[k->column]);
-    }
-#else
-    /* Input box shows the tail of the text so the cursor stays visible. */
-    display_rect(3, 13, LCD_WIDTH - 6, 14, COLOR_ACCENT);
-    char visible[LCD_WIDTH / DISPLAY_CHAR_WIDTH + 1];
-    const size_t visible_chars = (LCD_WIDTH - 12) / DISPLAY_CHAR_WIDTH;
-    size_t n = k->length > visible_chars ? visible_chars : k->length;
-    memcpy(visible, k->text + k->length - n, n);
-    visible[n] = 0;
-    int cursor = display_text(7, 16, COLOR_TEXT, 1, visible);
-    display_fill_rect(cursor, 15, 2, 10, COLOR_ACCENT);
-
-    const char *keys = keyboard_keys(k);
-    const int control_y = LCD_HEIGHT - 19;
-    const int key_height = (control_y - 31) / 4;
-    for (int r = 0; r < 4; r++) {
-        for (int c = 0; c < 10; c++) {
-            int x = c * LCD_WIDTH / 10, right = (c + 1) * LCD_WIDTH / 10;
-            int y = 31 + r * key_height;
-            bool selected = k->row == r && k->column == c;
-            if (selected) display_fill_rect(x + 1, y, right - x - 2, key_height - 1, COLOR_ACCENT);
-            display_glyph(x + (right - x - 5) / 2, y + (key_height - 8) / 2, selected ? COLOR_ON_ACCENT : COLOR_TEXT, 1,
-                          (uint8_t)keys[r * 10 + c]);
-        }
-    }
-    static const char *const controls[] = {"abc", "123", "Space", "Del", "OK"};
-    int label_width = 0;
-    for (int c = 0; c < 5; c++) label_width += display_text_width(controls[c], 1);
-    int extra = (LCD_WIDTH - label_width) / 5;
-    int x = 0;
-    for (int c = 0; c < 5; c++) {
-        const char *label = controls[c];
-        int width = c == 4 ? LCD_WIDTH - x : display_text_width(label, 1) + extra;
-        bool selected = k->row == 4 && k->column == c;
-        uint16_t fg = selected ? COLOR_ON_ACCENT : c == 4 ? COLOR_ACCENT : COLOR_TEXT;
-        display_fill_rect(x, control_y, width, 18, selected ? COLOR_ACCENT : COLOR_SURFACE);
-        display_text(x + (width - display_text_width(label, 1)) / 2, control_y + 5, fg, 1, label);
-        x += width;
-    }
-#endif
-}
-
 static void draw(void)
 {
     if (fullscreen()) {
@@ -280,8 +230,12 @@ static void draw(void)
         display_flush();
         return;
     }
+    if (editor.open) {
+        tm_ui_proc(&editor.ui, elapsed(&editor.last));
+        editor_finish(); /* may close it, or open the next editor */
+    }
     display_clear(COLOR_BG);
-    if (editor.open) draw_editor();
+    if (editor.open) ui_bitmap(&editor.ui.fb, 0);
     else if (active) active->draw();
     else draw_home();
 

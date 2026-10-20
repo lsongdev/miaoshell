@@ -19,12 +19,10 @@ TEST_SOURCES = \
     src/apps/snake/snake.c \
     src/apps/2048/twenty48.c \
     src/ui/input.c \
-    src/ui/keyboard.c \
     ../tinybutton/src/tinybutton.c
 
 MENU_SOURCES = $(shell find ../tinymenu/src -name '*.c')
 UI_SOURCES = \
-    src/ui/keyboard.c \
     src/ui/shell.c \
     src/ui/widgets.c \
     src/hal/display/display.c \
