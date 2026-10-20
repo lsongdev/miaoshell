@@ -15,15 +15,10 @@ void ui_toast(const char *message)
     display_text_fit(7 + DISPLAY_SAFE_INSET, y + 3, LCD_WIDTH - 10 - 2 * DISPLAY_SAFE_INSET, COLOR_TEXT, 1, message);
 }
 
-static void flush_composited(const tm_fb *fb, int16_t first, int16_t end, void *user)
-{
-    /* The shell composites the cached bitmap with app content and toast. */
-    (void)fb; (void)first; (void)end; (void)user;
-}
-
 void ui_context_init(tm_ui *ui, uint8_t *buffer, int height)
 {
-    tm_ui_init(ui, buffer, LCD_WIDTH, height, flush_composited, NULL);
+    /* No flush: the shell composites the cached bitmap with app content and toast. */
+    tm_ui_init(ui, buffer, LCD_WIDTH, height, NULL, NULL);
     appearance_apply(ui);
 }
 
@@ -61,7 +56,6 @@ void ui_menu(int y, int height, int count, int selected, tm_option *options)
         ui_context_init(&ui, buffer, height);
         tm_list_page_init(&list, &ui, count, options, TM_LIST_NORMAL, NULL);
         list.page.methods->in_para_init(&list);
-        tm_list_page_select(&list, selected);
         previous = options;
         previous_height = height;
         previous_count = count;

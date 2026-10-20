@@ -128,7 +128,6 @@ static void enter(void)
     tm_list_page_init(&appearance, &ui, COUNT(options), options, TM_LIST_NORMAL, appearance_event);
     tm_value_popup_init(&motion, &ui, NULL, 0, 0, 500, 25, true, true, motion_event);
     appearance.page.methods->in_para_init(&appearance);
-    tm_list_page_select(&appearance, 0);
     refresh();
     last = hardware_millis();
 }

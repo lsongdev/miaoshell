@@ -71,7 +71,6 @@ static void edit_duration(void)
     ui_context_init(&editor, buffer, LCD_HEIGHT);
     tm_list_page_init(&background, &editor, 1, context, TM_LIST_NORMAL, NULL);
     background.page.methods->in_para_init(&background);
-    tm_list_page_select(&background, 0);
 #if SIMPLE_DURATION_EDITOR
     tm_value_popup_init(&picker,&editor,"Seconds",timer.duration_ms/1000,
                         1,COUNTDOWN_MAX_SECONDS,1,false,false,picker_event);

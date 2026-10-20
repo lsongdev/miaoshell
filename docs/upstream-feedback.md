@@ -12,6 +12,7 @@
 - 本项目处理：`ui_menu()` 初始化后显式调用 `tm_list_page_select()`，即使选中的是第 0 项也执行；外观页重新进入时同样重置选择。
 - 回归位置：`test/test_ui.c` 的长列表 → 短列表切换与 Wi-Fi 页面渲染。
 - 上游建议：让 `tm_list_page_init()` 完整重置布局状态；增加同一对象重复初始化的单元测试，使调用者无需知道内部坐标字段。
+- **上游已修复**（2026-10-21，tinymenu `d850b9b`）：init 同时重置 `ind_y_tgt`，并新增 `test_list_reinit`。本项目已删除 `ui_menu()`、外观页和计时器编辑页中重新初始化后强制选中第 0 项的调用；非零选中仍由 `ui_menu()` 按需调用 `tm_list_page_select()`。
 
 ## TM-002：无硬件渲染时也必须提供 flush 回调
 
@@ -20,6 +21,7 @@
 - 当前行为：`tm_ui_init()` 接收并原样保存 NULL flush，第一次有刷新时直接调用该指针。只想生成帧缓冲、主机截图或与其他 UI 合成时，需要自行提供空回调。
 - 本项目处理：`ui_context_init()` 始终提供 `flush_composited()`，由 shell 在稍后合成缓存的位图。
 - 上游建议：明确记录回调不可为空并在 init 校验，或支持 NULL 表示仅渲染帧缓冲。后者更方便主机测试和混合彩屏绘制。
+- **上游已修复**（2026-10-21，tinymenu `d850b9b`）：flush 为 NULL 时只渲染帧缓冲。本项目已删除空回调 `flush_composited()`，`ui_context_init()` 直接传 NULL。
 
 ## TM-003：波形缺少无效样本／缺测区间表达
 
@@ -83,3 +85,16 @@
 - 上游修复：用户要求的 [tinymenu PR #1](https://github.com/lsongdev/tinymenu/pull/1) 已合并。修复提交为 `aa4f8b5b01e9ce9f9da4217b200f3ad9e6a8b044`，master 合并提交为 `ac85daa7b882fdaad4d6e39b3c1bf25090216b45`。本地相邻仓库已快进到 master；本项目 CI 固定到合并提交并运行上游单元测试。
 - 验证：上游 `make -C test check` 通过，原有六种屏幕快照保持一致；本项目 `make check` 与四板卡构建通过。FoloToy 设置页轨道中心列 x=118 的 y=0..159 全部连续；已刷入并输出 `Ready`，16 KiB `cardid` 与初始备份一致。
 - 上游建议：按画布高度及端点语义裁剪 Y 坐标；同时审查 `tm_canvas_draw_dashed_line_v()` 的同类宽高使用。增加高大于宽的画布、边界端点和非零画布偏移测试，并对竖屏列表进行逐像素回归。
+
+## TM-009：横线与单字节写入越过画布右边界一列
+
+- **类型：已确认的上游绘制缺陷，已修复。** 日期：2026-10-21，修复前 tinymenu `ac85daa`。
+- 触发条件：TM-008 审查时发现，`tm_canvas_draw_line_h()`／`tm_canvas_draw_dashed_line_h()` 把 x 限制到 `canvas->w` 而非 `w-1`，`tm_canvas_write_byte()` 以 `x > canvas->w` 判断越界，横线或文字画到子画布最右侧时会多写一列到相邻区域。
+- 上游修复：tinymenu `d850b9b` 增加 `clip_horizontal()`，边界改为 `>= w/h`，新增 `test_horizontal_clipping`；快照变化均为原来越界的单列像素。
+
+## 接入记录：Grid 居中与图标名称截断／滚动
+
+- **类型：上游界面改进，非本项目缺陷。** 日期：2026-10-21，tinymenu `d850b9b`。
+- 变化：Grid 图标按整屏宽度居中，不再因预留滚动条整体偏左；名称放不下时未选中项截断、互不重叠，选中项在动画结束后单次滚动，与列表选中行一致。
+- 本项目影响：无需改代码；`tm_icon_item_draw()` 签名变化，本项目未直接调用。CI 固定到 `d850b9b84f13edd49cf1781cfcfb04d9c2276c8b`。
+- 验证：上游 `make -C test` 通过；本项目 `make check`、`make test-boards` 与四板卡构建通过；小喵（ESP32-D0WD）已刷入并输出 `Ready`，空闲堆 45,788 B。
