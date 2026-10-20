@@ -8,6 +8,7 @@
 #include <Arduino.h>
 
 #include "firmware.h"
+#include "BoardConfig.h"
 
 namespace {
 constexpr unsigned long kSerialBaud = 115200;
@@ -23,4 +24,16 @@ void setup() {
 void loop() {
     firmware_loop();
     delay(kLoopIntervalMs);
+}
+
+#ifdef BOARD_M5STICKC
+extern "C" int board_power_key(void);
+#endif
+extern "C" int board_read_key(void) {
+    if (Serial.available()) return Serial.read();
+#ifdef BOARD_M5STICKC
+    return board_power_key();
+#else
+    return -1;
+#endif
 }

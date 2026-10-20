@@ -5,6 +5,7 @@
 #include <string.h>
 #include <float.h>
 esp_err_t motion_bus_init(motion_bus_t *bus) {
+    if (I2C_SDA < 0 || I2C_SCL < 0) return ESP_ERR_NOT_SUPPORTED;
     i2c_config_t cfg={.mode=I2C_MODE_MASTER,.sda_io_num=I2C_SDA,.scl_io_num=I2C_SCL,
         .sda_pullup_en=GPIO_PULLUP_ENABLE,.scl_pullup_en=GPIO_PULLUP_ENABLE,
         .master.clk_speed=100000};

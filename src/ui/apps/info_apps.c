@@ -40,8 +40,8 @@ static void draw(void)
     snprintf(values[1], sizeof(values[1]), "%s", FIRMWARE_VERSION);
     snprintf(values[2], sizeof(values[2]), "%s", __DATE__);
     snprintf(values[3], sizeof(values[3]), "%s", esp_get_idf_version());
-    snprintf(values[4], sizeof(values[4]), "ST7735 160x128");
-    snprintf(values[5], sizeof(values[5]), "ESP32 rev %d", chip.revision);
+    snprintf(values[4], sizeof(values[4]), "%s", DISPLAY_DESCRIPTION);
+    snprintf(values[5], sizeof(values[5]), CHIP_DESCRIPTION " rev %d", chip.revision);
     snprintf(values[6], sizeof(values[6]), "%d x %u MHz", chip.cores, (unsigned)(esp_clk_cpu_freq() / 1000000));
     snprintf(values[7], sizeof(values[7]), "%u KB", (unsigned)(esp_get_free_heap_size() / 1024));
     snprintf(values[8], sizeof(values[8]), "%u KB", (unsigned)(esp_get_minimum_free_heap_size() / 1024));

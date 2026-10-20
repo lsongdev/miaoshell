@@ -56,3 +56,11 @@
 ## tinybutton
 
 本轮接入尚未发现需要上游修复的具体问题。GPIO 采样、按键到 UI 消息的映射保留在应用层，符合库的职责划分。后续发现实际问题再补充最小复现。
+
+## TM-007：少键设备不能直接用上下方向表达跨布局的上一项／下一项
+
+- **类型：已确认的设计取舍／接入建议，不作为 bug。** 日期：2026-10-19，tinymenu `fbf8a9b`。
+- 触发条件：将 Folotoy 三键或 Matrix:bit / M5StickC 双键映射为统一的 UP / DOWN，再切换主页的 Tile / List 布局，期待“上=上一项、下=下一项”。
+- 源码证据：`src/pages/tm_tile.c:tm_tile_page_react()` 中 DOWN 与 PREV / LEFT 一组，UP 与 NEXT / RIGHT 一组；`src/pages/tm_list.c:tm_list_page_react()` 中 UP 对应上一项，DOWN 对应下一项。上游少键示例已使用 PREV / NEXT，说明库提供了对应抽象。
+- 本项目处理：少键设备的主页显式将 UP / DOWN 转为 PREV / NEXT；应用内的列表、数值编辑和键盘保留各自方向语义。为双键键盘提供线性遍历，为计时器使用无需左右选位的 value popup。板卡 ADC、GPIO 和面板时序仍由本项目 HAL 负责。
+- 上游建议：在输入接入文档中明确区分“物理方向”和“上一项／下一项”，附少键硬件跨 Tile / Grid / List 布局的推荐映射；无需改变现有 API。

@@ -6,6 +6,16 @@
 
 static void draw(void)
 {
+#if LCD_HEIGHT_COMPACT
+    struct tm local;
+    char time[9]="--:--:--", date[16]="Connect Wi-Fi";
+    if (clock_read(&local)) {
+        strftime(time,sizeof(time),"%H:%M:%S",&local);
+        strftime(date,sizeof(date),"%Y-%m-%d",&local);
+    }
+    ui_text_center(UI_CONTENT_Y+4,COLOR_TEXT,2,time);
+    ui_text_center(UI_CONTENT_Y+25,COLOR_MUTED,1,date);
+#else
     struct tm local;
     if (clock_read(&local)) {
         char date[11], time[9], weekday[10];
@@ -22,6 +32,7 @@ static void draw(void)
                        shell_wifi()->policy.state == NET_ONLINE ? "Waiting for NTP" : "Connect Wi-Fi");
     }
     ui_text_center(109, COLOR_MUTED, 1, "UTC+8");
+#endif
 }
 
 const app_t clock_app = {.title = "Clock", .draw = draw};

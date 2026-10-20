@@ -1,4 +1,4 @@
-#include "ui/app.h"
+#include "emulator_app.h"
 #include "ui/widgets.h"
 #include "ui/theme.h"
 #include "hal/display.h"

@@ -1,10 +1,10 @@
 # XiaoMiao Shell
 
-学而思小喵掌机固件，保留 PlatformIO / Arduino-ESP32 框架。业务逻辑、屏幕驱动、Wi-Fi 和 MQTT 服务使用 C；菜单使用相邻的 tinymenu C 库，文本输入使用项目自带矩阵键盘，按键使用 tinybutton C 状态机；main.cpp 仅把 Arduino 的 setup() / loop() 转交给 firmware.c 的 firmware_init() / firmware_loop()。已移除 Adafruit C++ 和 OledMenu 依赖。ST7735 的位图字体保留 Adafruit GFX 的 BSD 授权，见 LICENSE.font。
+学而思小喵掌机固件，保留 PlatformIO / Arduino-ESP32 框架。业务逻辑、屏幕驱动、Wi-Fi 和 MQTT 服务使用 C；菜单使用相邻的 tinymenu C 库，文本输入使用项目自带矩阵键盘，按键使用 tinybutton C 状态机；main.cpp 把 Arduino 的 setup() / loop() 转交给 firmware.c，并提供串口输入桥接；原版 M5StickC 的显示和 AXP192 电源初始化通过独立的 C++ HAL 调用官方库。已移除 Adafruit C++ 和 OledMenu 依赖。ST7735 的位图字体保留 Adafruit GFX 的 BSD 授权，见 LICENSE.font。
 
 ## 菜单与按键
 
-开机先显示启动画面和固件版本。主页参考 tinymenu 的 XiaoMiao demo：30×30 图标横向排列，方向键切换，A 进入。MQTT、Morse 和 NES 分别使用消息分发节点、电键和手柄图标。Snake、2048、NES 是独立应用；Settings 和 About 固定排在应用列表最后两项。界面只有顶部状态栏和内容区，不显示按键提示；状态栏居中显示时间，NTP 校时前不显示。操作反馈在屏幕底部临时显示 3 秒。短按 B 返回；应用中长按 B 约 800 ms 回主页。文本编辑中短按 B 取消；有未保存修改时，再按一次 B 丢弃，长按 B 退出应用。MQTT 正在运行时，在 MQTT 页面长按 B 取消连接／断开会话；已连接时也可选择 `Disconnect`。
+开机先显示启动画面和固件版本。主页参考 tinymenu 的 XiaoMiao demo：30×30 图标横向排列，方向键切换，A 进入。MQTT 和 Morse 分别使用消息分发节点和电键图标。Snake、2048 是独立应用；Settings 和 About 固定排在应用列表最后两项。界面只有顶部状态栏和内容区，不显示按键提示；状态栏居中显示时间，NTP 校时前不显示。操作反馈在屏幕底部临时显示 3 秒。短按 B 返回；应用中长按 B 约 800 ms 回主页。文本编辑中短按 B 取消；有未保存修改时，再按一次 B 丢弃，长按 B 退出应用。MQTT 正在运行时，在 MQTT 页面长按 B 取消连接／断开会话；已连接时也可选择 `Disconnect`。
 
 | 应用 | 功能 |
 | --- | --- |
@@ -15,8 +15,7 @@
 | Morse | 摩尔斯电码：A 键当电键练习并实时解码（左键删除、右键清空）；编辑消息并以 5–30 WPM 由蜂鸣器播放；A–Z、0–9 码表 |
 | Snake | 贪吃蛇，方向键控制、A 暂停，离开时暂停并保留进度，最高分保存在 NVS |
 | 2048 | 方向键滑动、结束后 A 重开，离开后保留棋盘，最高分保存在 NVS |
-| NES | 独立模拟器入口，复用 Files 的 SD 卡列表选择 ROM，沿用原 Games 手柄图标 |
-| Files | SDCard 分页文件管理，浏览文件夹并选择 `.nes` 启动独立 NES 模拟器 App |
+| Files | SDCard 分页文件管理，浏览文件夹与文件列表 |
 | MQTT | 编辑连接参数、连接 MQTT 3.1.1、QoS 1 发布 |
 | Clock | UTC+8 数字时钟、秒数、日期与星期；联网后自动校时，断网后继续计时 |
 | Timer | 1 秒–99 分 59 秒倒计时，开始／暂停／恢复／重置，后台继续计时，到时提示并鸣响 3 秒 |
@@ -76,19 +75,13 @@ Wi-Fi 由一个 FreeRTOS 任务独占管理，UI 只提交命令并读取加锁�
 
 设备取得 IP 后通过 NTP 校时，时区 UTC+8；同步前状态栏不显示时间，断网后继续计时。
 
-## SDCard 文件管理与 NES
+## SDCard 文件管理
 
-使用 FAT32 格式的 SD 卡，把未压缩 `.nes` 文件放在根目录或任意子目录，例如 `roms/nes/game.nes`。开机尝试挂载 SD，失败不会格式化卡，也不会阻止进入主页。
+使用 FAT32 格式的 SD 卡。开机尝试挂载 SD，失败不会格式化卡，也不会阻止进入主页。
 
-主页的 `NES` 入口复用 `Files` 的同一套文件列表选择 ROM。上下选择、A 打开文件夹或 NES ROM，B 返回上级，根目录 B 回主页；长按 B 回主页。每页最多缓存 8 个文件／文件夹，按文件系统顺序列出，用 `Previous page` / `Next page` 翻页。隐藏文件和 macOS `._` 资源文件不显示，其他文件可列出但暂不支持打开。重新插卡后回到根目录选择 `Reload SD` 重新挂载；不要在游戏运行中拔卡。
+主页打开 `Files`：上下选择，A 打开文件夹，B 返回上级，根目录 B 回主页；长按 B 回主页。每页最多缓存 8 个文件／文件夹，按文件系统顺序列出，用 `Previous page` / `Next page` 翻页。隐藏文件和 macOS `._` 资源文件不显示。普通文件（包括 `.nes`）只列出，点击提示 `File type unsupported`。重新插卡后回到根目录选择 `Reload SD` 重新挂载。About 显示实际可用 PSRAM 和已挂载 SD 的容量，串口也输出内存诊断。
 
-选择 `.nes` 后进入独立 NES App，暂停菜单的 `Exit` 返回主页。方向键与 A/B 支持持续按住、组合操作；游戏中长按 A+B 约 800 ms 打开暂停菜单：`Resume` 继续，`Start` / `Select` 发送对应按键后继续。暂停菜单短按 B 继续，长按 B 回主页。菜单原有的 B 独占／长按行为只用于非游戏画面。
-
-首版使用 Nofrendo 核心，支持传统 iNES 格式及 mapper 0/1/2/3/4/7，文件总大小上限 2 MiB；容量仍受可用内存限制。拒绝 NES 2.0、FDS、NSF、ZIP、额外 PRG RAM、长度错误及脏头部。ROM 和缩小后的 136×128 索引画面优先分配到已探测的 PSRAM，没有 PSRAM 时尝试内部内存并预留核心工作空间。PPU 逐行输出，只额外使用一行 272 字节缓冲区，分配失败会显示错误并允许返回。
-
-游戏使用完整 160×128 屏幕，NES 画面保比例缩放为 136×128，左右留黑边；按 NTSC/PAL 的 60/50 Hz 时序调度，每两帧输出一次画面，实际运行速度需要实机测量。加载 NES 前暂时停止 Wi-Fi 无线驱动，释放收发缓冲区；退出或加载失败后恢复原先的 Wi-Fi 启用状态，MQTT 会随网络恢复重连。计时服务继续运行。当前静音，尚无电池存档或即时存档持久化；退出游戏后重新加载会从头开始。About 增加实际可用 PSRAM 容量和已挂载 SD 容量，串口也输出内存诊断。
-
-核心来源、固定提交、许可证与本地修改见 [lib/nofrendo/README.md](lib/nofrendo/README.md)。主机测试使用自建 ROM 验证加载、CPU/PPU、输入、分配失败恢复、各 mapper 初始化和 App 导航，不包含商业游戏 ROM。当前尚未烧录验证 SD/LCD 共用线路、实际帧率和具体游戏兼容性。
+NES 因内存限制暂时下线：主页入口和 Files 启动调用已移除，默认固件排除 `src/emulators/`、`src/ui/apps/emulator_app.c` 与 `lib/nofrendo/`。模拟器 App、核心、加载适配及测试源码保留，供后续优化；可用 `make test-nes` 单独验证这些保留代码，不会启用固件中的 NES 功能。核心来源、固定提交、许可证与本地修改见 [lib/nofrendo/README.md](lib/nofrendo/README.md)。
 
 ## 硬件
 
@@ -109,6 +102,37 @@ NTC 参考参数是 10 kΩ 串联电阻、25°C 时 10 kΩ、Beta=3950，参数�
 
 此前 I²C 探测在 SDA=21、SCL=15 发现 0x40，没有发现 MPU6050 或 HMC5883L。定义 `XIAOMIAO_I2C_DIAGNOSTICS` 可在启动时进行只读地址探测。
 
+## 多硬件目标
+
+支持 tinymenu examples 中的全部板卡，并为 basic 示例的通用接线提供目标：
+
+| PlatformIO 环境 | 硬件 | 显示与输入 |
+| --- | --- | --- |
+| `xiaomiao`（默认） | 小喵 ESP32 | ST7735 160×128，六键，原有外设 |
+| `folotoy` | FoloToy AI Passport ESP32-C3，8 MB Flash | ST7789P3 240×320，GPIO0 ADC 三键 |
+| `matrixbit` | YFROBOT Matrix:bit ESP32 | SSD1306 128×64，SDA23 / SCL22，A=GPIO0 / B=GPIO2 |
+| `m5stick-c` | 原版 M5StickC，AXP192 | ST7735S 160×80，A=GPIO37 / B=GPIO39，电源键返回 |
+| `basic` | 通用 ESP32＋SSD1306 | SSD1306 128×64，SDA21 / SCL22，上25 / 下26 / OK27 |
+
+SSD1306 地址均为 `0x3c`，使用 400 kHz I²C。`basic` 上游没有指定具体开发板，本目标明确采用 ESP32 DevKit 默认 I²C 接线。`m5stick-c` 不代表 Plus / Plus2。
+
+Folotoy 保留 160×128 逻辑界面，以最近邻 3:2 等比放大为 240×192，居中于竖屏，上下各留 64 像素避开圆角，使用小行缓冲而非全屏彩色缓冲。MOSI9 / SCLK8 / CS1 / DC20 / 背光21，SPI mode 0、40 MHz、RGB 顺序；初始化会解除原固件深睡留下的 GPIO hold。面板时序和 ADC 阈值来自 tinymenu Folotoy 示例及其 FoloToy MIT 来源，授权见 [LICENSES/FoloToy-MIT.txt](LICENSES/FoloToy-MIT.txt)。
+
+三键设备：短按上／下移动，按住约 400 ms 对应左／右并连发；短按 OK 确认，按住约 450 ms 返回，继续按住至约 1.25 秒触发回主页／应用的长返回操作。Folotoy ADC 分界为 150 / 447 / 1900 mV，须实机确认。
+
+双键设备：Matrix:bit A、M5StickC B 短按下一项，长按上一项并连发；另一键短按确认、长按返回，继续按住触发长返回。文本输入按上下遍历全部字符及底部操作；三键设备保留矩阵键盘方向操作。串口 115200 接受 `u/d/l/r/e/b`（上下左右确认返回），`h` 触发长返回，所有目标均可用。
+
+小屏目标使用原生分辨率，提供紧凑状态栏、键盘行视窗、时钟和计时布局；双键倒计时使用上下调整秒数的弹窗。共同应用为 Wi-Fi、MQTT、Clock、Timer、Stopwatch、Settings 和 About。小屏暂不显示依赖四方向和大画面的 Snake／2048；Folotoy 保留这两个应用。其他板卡未接入小喵专用的光照、NTC、蜂鸣器及 SD，因此隐藏对应应用并停用这些引脚，倒计时完成保留视觉提示。M5StickC 的 IMU、音频和电池读数未接入。
+
+```sh
+make build ENV=folotoy
+make flash ENV=matrixbit PORT=/dev/cu.usbserialXXXX
+make build-all
+make test test-boards
+```
+
+也可运行 `pio run -e <环境>`。CI 构建五个环境并发布分别命名的固件。Folotoy 使用独立的 `partitions-folotoy.csv`，保留 `0x356000` 的 `cardid` 区域，应用最大 3 MB；上传会替换原固件。其他目标沿用 4 MB 的 `partitions.csv`。编译和主机渲染验证不替代实机验收：需确认屏幕方向、颜色、I²C、ADC 电压、电源唤醒与联网后的内存余量。
+
 ## 构建与烧录
 
 安装 PlatformIO Core，并确保三个仓库并列放置：
@@ -120,9 +144,9 @@ Projects/
   tinybutton/
 ```
 
-PlatformIO 通过 `symlink://../tinymenu` 和 `symlink://../tinybutton` 直接构建本地源码。当前验证版本为 tinymenu `076a0ba`、tinybutton `e733115`。CI 检出这两个固定版本的相邻仓库。
+PlatformIO 通过 `symlink://../tinymenu` 和 `symlink://../tinybutton` 直接构建本地源码。当前验证版本为 tinymenu `fbf8a9b`、tinybutton `e733115`。CI 检出这两个固定版本的相邻仓库。
 
-主页使用与 demo 相同的图标磁贴布局；Wi-Fi、MQTT、Morse 和 NES 文件浏览使用原生列表。启用默认动画、选择高亮、长文字滚动和 LCD 配色，按真实帧间隔推进动画。1 位帧缓冲在 UI 层展开为 RGB565，再与状态栏和专用彩色画面合成，屏幕驱动仍仅发送变化行。文本编辑复用原有独立 C 键盘状态机：4×10 字符矩阵，方向键循环移动，A 选择，B 取消编辑，长按 B 返回主页。底行提供 abc（大小写切换）、123（符号切换）、Space、Del、OK；支持所有可打印 ASCII 字符，明文显示末尾内容、光标和字符计数。
+主页使用与 demo 相同的图标磁贴布局；Wi-Fi、MQTT、Morse 和 Files 文件浏览使用原生列表。启用默认动画、选择高亮、长文字滚动和 LCD 配色，按真实帧间隔推进动画。1 位帧缓冲在 UI 层展开为 RGB565，再与状态栏和专用彩色画面合成，屏幕驱动仍仅发送变化行。文本编辑复用原有独立 C 键盘状态机：4×10 字符矩阵，方向键循环移动，A 选择，B 取消编辑，长按 B 返回主页。底行提供 abc（大小写切换）、123（符号切换）、Space、Del、OK；支持所有可打印 ASCII 字符，明文显示末尾内容、光标和字符计数。
 
 按键由 tinybutton 以 15 ms 消抖，方向键和 A 在按下时响应，B 在短按释放或长按 800 ms 时响应；方向键按住 400 ms 后每 110 ms 连续移动，与 demo 一致。B 按住期间屏蔽其他按键。
 
@@ -144,7 +168,9 @@ partitions.csv 显式保留此前 Arduino 默认的 NVS、OTA 和数据分区布
 ```text
 src/main.cpp                Arduino setup/loop 入口，仅调用 firmware.h
 src/firmware.*              启动顺序、版本信息、主循环
-src/hal/st7735.*            原生 SPI ST7735 面板驱动
+src/hal/lcd_panel.*         原生 SPI ST7735 / ST7789P3 面板驱动
+src/hal/oled_panel.c        SSD1306 I²C 单色显示适配
+src/hal/m5stick_panel.cpp   原版 M5StickC 显示、电源与电源键适配
 src/hal/spi_bus.*           LCD/SD 共用 SPI2 总线初始化
 src/hal/sdcard.*            SDSPI + FATFS 挂载与重试
 src/hal/display.*           帧缓冲、绘图与位图文字、变化行刷新
@@ -163,8 +189,8 @@ src/ui/apps/*.c             各应用页面
 src/services/morse.*        摩尔斯编码、电键解码和播放时序（纯 C，可主机测试）
 src/games/*                 贪吃蛇与 2048 规则（纯 C，可主机测试）
 src/services/file_browser.* 有界目录分页与路径处理（可主机测试）
-src/emulators/*             NES 文件校验、内存加载与核心适配
-lib/nofrendo/               固定版本的 NES 核心与六个 mapper
+src/emulators/*             保留的 NES 校验、加载与核心适配（默认固件不构建）
+lib/nofrendo/               保留的 NES 核心与六个 mapper（默认固件不构建）
 scripts/version.py          用 git describe 生成 FIRMWARE_VERSION
 ```
 

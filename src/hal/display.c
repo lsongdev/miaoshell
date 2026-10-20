@@ -4,7 +4,7 @@
 #include <string.h>
 #include "BoardConfig.h"
 #include "font.h"
-#include "st7735.h"
+#include "lcd_panel.h"
 #include "esp_heap_caps.h"
 
 #define PIXELS (LCD_WIDTH * LCD_HEIGHT)
@@ -21,7 +21,7 @@ esp_err_t display_init(void)
 {
     frame = heap_caps_calloc(PIXELS, sizeof(*frame), MALLOC_CAP_DMA);
     if (!frame) return ESP_ERR_NO_MEM;
-    esp_err_t err = st7735_init();
+    esp_err_t err = lcd_panel_init();
     if (err != ESP_OK) return err;
     display_flush();
     return ESP_OK;
@@ -135,7 +135,7 @@ void display_flush(void)
     }
     if (first < 0) return;
     int rows = last - first + 1;
-    st7735_write_rows(first, rows, frame + first * LCD_WIDTH);
+    lcd_panel_write_rows(first, rows, frame + first * LCD_WIDTH);
     memset(dirty + first, 0, (size_t)rows * sizeof(*dirty));
     full_refresh = false;
 }

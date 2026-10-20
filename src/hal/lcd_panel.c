@@ -1,4 +1,6 @@
-#include "st7735.h"
+#include "BoardConfig.h"
+#if !LCD_HEIGHT_COMPACT
+#include "lcd_panel.h"
 #include "spi_bus.h"
 #include <stdbool.h>
 #include <stddef.h>
@@ -10,7 +12,11 @@
 #include "freertos/task.h"
 
 #define SPI_HOST_ID SHARED_SPI_HOST
+#ifdef BOARD_FOLOTOY
+#define SPI_CLOCK_HZ 40000000
+#else
 #define SPI_CLOCK_HZ 20000000
+#endif
 
 enum {
     CMD_SWRESET = 0x01, CMD_SLPOUT = 0x11, CMD_NORON = 0x13, CMD_INVOFF = 0x20,
@@ -21,7 +27,7 @@ enum {
     CMD_PWCTR5 = 0xc4, CMD_VMCTR1 = 0xc5, CMD_GMCTRP1 = 0xe0, CMD_GMCTRN1 = 0xe1,
 };
 
-static const char *TAG = "st7735";
+static const char *TAG = "lcd_panel";
 static spi_device_handle_t spi;
 
 static void send(bool data, const void *bytes, size_t length)
@@ -39,6 +45,7 @@ static void command(uint8_t cmd, const uint8_t *bytes, size_t length)
 
 static void wait_ms(int ms) { vTaskDelay(pdMS_TO_TICKS(ms)); }
 
+#ifndef BOARD_FOLOTOY
 /* Init sequence for black-tab modules, as used by Adafruit_ST7735 (INITR_BLACKTAB). */
 static void configure_panel(void)
 {
@@ -76,7 +83,48 @@ static void configure_panel(void)
     command(CMD_DISPON, NULL, 0); wait_ms(100);
 }
 
-esp_err_t st7735_init(void)
+#else
+/* From tinymenu/examples/folotoy, adapted from FoloToy's MIT sources.
+   See LICENSES/FoloToy-MIT.txt. Bytes are sent as big-endian RGB565. */
+static void configure_panel(void)
+{
+    static const uint8_t commands[][16] = {
+        {0xB0, 2, 0x00, 0xC0},
+        {0xB2, 5, 0x05, 0x05, 0x00, 0x33, 0x33},
+        {0xB7, 1, 0x35}, {0xBB, 1, 0x21}, {0xC0, 1, 0x2C},
+        {0xC2, 1, 0x01}, {0xC3, 1, 0x0B}, {0xC4, 1, 0x20},
+        {0xC6, 1, 0x0F}, {0xD0, 2, 0xA7, 0xA1}, {0xD0, 2, 0xA4, 0xA1},
+        {0xD6, 1, 0xA1},
+        {0xE0, 14, 0xD0, 0x04, 0x08, 0x0A, 0x09, 0x05, 0x2D,
+                   0x43, 0x49, 0x09, 0x16, 0x15, 0x26, 0x2B},
+        {0xE1, 14, 0xD0, 0x03, 0x09, 0x0A, 0x0A, 0x06, 0x2E,
+                   0x44, 0x40, 0x3A, 0x15, 0x15, 0x26, 0x2A},
+    };
+    command(CMD_SWRESET, NULL, 0); wait_ms(150);
+    command(CMD_SLPOUT, NULL, 0); wait_ms(120);
+    for (unsigned i = 0; i < sizeof(commands) / sizeof(commands[0]); i++)
+        command(commands[i][0], commands[i] + 2, commands[i][1]);
+    wait_ms(10);
+    const uint8_t format = 0x55, orientation = 0x00;
+    command(CMD_COLMOD, &format, 1);
+    command(CMD_MADCTL, &orientation, 1); /* native portrait, RGB */
+    command(0x21, NULL, 0); /* inversion on */
+    command(0x38, NULL, 0); /* idle mode off */
+    command(CMD_DISPON, NULL, 0); wait_ms(100);
+}
+#endif
+
+static void set_window(int x, int y, int width, int height)
+{
+    int right = x + width - 1, bottom = y + height - 1;
+    const uint8_t columns[] = {x >> 8, x, right >> 8, right};
+    const uint8_t lines[] = {y >> 8, y, bottom >> 8, bottom};
+    command(CMD_CASET, columns, sizeof(columns));
+    command(CMD_RASET, lines, sizeof(lines));
+    command(CMD_RAMWR, NULL, 0);
+}
+
+esp_err_t lcd_panel_init(void)
 {
     ESP_RETURN_ON_ERROR(shared_spi_init(), TAG, "spi bus");
     gpio_config_t pins = {
@@ -90,16 +138,35 @@ esp_err_t st7735_init(void)
     ESP_RETURN_ON_ERROR(spi_bus_add_device(SPI_HOST_ID, &device, &spi), TAG, "spi device");
 
     configure_panel();
+#ifdef BOARD_FOLOTOY
+    /* Clear the full panel including the margins outside the viewport. */
+    static uint16_t black[PANEL_WIDTH];
+    set_window(0, 0, PANEL_WIDTH, PANEL_HEIGHT);
+    for (int y = 0; y < PANEL_HEIGHT; y++) send(true, black, sizeof(black));
+    gpio_set_direction(TFT_BACKLIGHT, GPIO_MODE_OUTPUT);
+    gpio_set_level(TFT_BACKLIGHT, 1);
+#endif
     return ESP_OK;
 }
 
-void st7735_write_rows(int y, int rows, const uint16_t *pixels)
+void lcd_panel_write_rows(int y, int rows, const uint16_t *pixels)
 {
     if (rows <= 0) return;
-    const uint8_t columns[] = {0, 0, 0, LCD_WIDTH - 1};
-    const uint8_t lines[] = {0, (uint8_t)y, 0, (uint8_t)(y + rows - 1)};
-    command(CMD_CASET, columns, sizeof(columns));
-    command(CMD_RASET, lines, sizeof(lines));
-    command(CMD_RAMWR, NULL, 0);
+#ifdef BOARD_FOLOTOY
+    /* Uniform 3:2 nearest-neighbour scaling: 160x128 -> 240x192.
+       Derive boundaries from absolute y so partial refreshes meet exactly. */
+    static uint16_t row[PANEL_WIDTH];
+    int first = (y * 3 + 1) / 2, end = ((y + rows) * 3 + 1) / 2;
+    set_window(0, 64 + first, PANEL_WIDTH, end - first);
+    for (int py = first; py < end; py++) {
+        int source = py * 2 / 3 - y;
+        for (int x = 0; x < PANEL_WIDTH; x++) row[x] = pixels[source * LCD_WIDTH + x * 2 / 3];
+        send(true, row, sizeof(row));
+    }
+#else
+    set_window(0, y, LCD_WIDTH, rows);
     send(true, pixels, (size_t)rows * LCD_WIDTH * 2);
+#endif
 }
+
+#endif

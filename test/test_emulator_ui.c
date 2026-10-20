@@ -6,7 +6,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
-#include "ui/app.h"
+#include "ui/apps/emulator_app.h"
 #include "ui/widgets.h"
 #include "hal/sdcard.h"
 #include "hal/display.h"
@@ -89,7 +89,7 @@ int main(void)
     FILE *fp = fopen(path, "wb"); assert(fp);
     assert(fwrite(rom, 1, 16 + 16384 + 8192, fp) == 16 + 16384 + 8192);
     fclose(fp); free(rom);
-    shell_open_app(&nes_app); active->draw();
+    shell_open_app(&files_app); active->draw();
     assert(!strcmp(labels[0], "SD unavailable"));
     mount_ok = true; select_label("Reload SD");
     active->draw();
@@ -98,7 +98,10 @@ int main(void)
     active->draw();
     for (int i = 0; i < row_count; ++i) assert(strcmp(labels[i], "Reload SD"));
     select_label("Test.NES");
-    assert(active == &emulator_app && parents[parent_count - 1] == &nes_app && parent_count == 1);
+    assert(active == &files_app && !radio_suspended);
+    assert(!strcmp(notice, "File type unsupported"));
+    emulator_open(path); /* Explicit test-only launch; Files no longer invokes NES. */
+    assert(active == &emulator_app && parents[parent_count - 1] == &files_app && parent_count == 1);
     assert(radio_suspended);
     assert(!active->gameplay()); active->draw();
     pressed[KEY_A] = true; tick(5); assert(active->gameplay());
@@ -116,18 +119,18 @@ int main(void)
     select_label("Exit");
     assert(!active && !parent_count);
     assert(!radio_suspended);
-    shell_open_app(&nes_app); select_label("+ roms"); select_label("Test.NES"); tick(5);
+    shell_open_app(&files_app); select_label("+ roms"); select_label("Test.NES"); emulator_open(path); tick(5);
     assert(active == &emulator_app && active->gameplay());
     /* Simulate leaving gameplay with long B, then enter a missing ROM. */
-    shell_close_app(); assert(active == &nes_app);
+    shell_close_app(); assert(active == &files_app);
     assert(!unlink(path));
-    key(KEY_A); tick(5); assert(active == &emulator_app && !active->gameplay());
+    emulator_open(path); tick(5); assert(active == &emulator_app && !active->gameplay());
     assert(!radio_suspended);
-    active->draw(); key(KEY_B); assert(active == &nes_app);
+    active->draw(); key(KEY_B); assert(active == &files_app);
     key(KEY_B); /* Back to SD root. */
     active->draw(); assert(!strcmp(labels[0], "+ roms"));
-    key(KEY_B); /* The NES browser closes to home at its root. */
+    key(KEY_B); /* Files closes to home at its root. */
     assert(!active);
     assert(!rmdir(dir)); assert(!rmdir(SDCARD_ROOT));
-    puts("NES browser -> emulator -> pause/start/home and load-failure tests passed");
+    puts("Retained NES app pause/start/home and load-failure tests passed");
 }

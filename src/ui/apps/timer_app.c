@@ -13,7 +13,11 @@ static bool editing;
 static tm_ui editor;
 static uint8_t buffer[LCD_WIDTH * ((LCD_HEIGHT - UI_STATUS_H + 7) / 8)];
 static tm_list_page background;
+#if BOARD_TWO_BUTTONS
+static tm_value_popup picker;
+#else
 static tm_digit_popup picker;
+#endif
 static uint32_t last_edit;
 
 static void format_time(char out[6], uint32_t ms)
@@ -44,10 +48,15 @@ static bool picker_event(const tm_page *page, tm_msg msg)
         return true;
     }
     if (msg == TM_MSG_RETURN) return true;
+#if BOARD_TWO_BUTTONS
+    if (msg==TM_MSG_UP || msg==TM_MSG_DOWN)
+        tm_value_popup_step(&picker,msg==TM_MSG_UP ? 1 : -1);
+#else
     if (msg == TM_MSG_LEFT || msg == TM_MSG_RIGHT)
         tm_digit_popup_move_digit(&picker, msg == TM_MSG_RIGHT);
     if (msg == TM_MSG_UP || msg == TM_MSG_DOWN)
         tm_digit_popup_change_digit(&picker, msg == TM_MSG_UP ? 1 : -1);
+#endif
     return false;
 }
 
@@ -62,8 +71,13 @@ static void edit_duration(void)
     tm_list_page_init(&background, &editor, 1, context, TM_LIST_NORMAL, NULL);
     background.page.methods->in_para_init(&background);
     tm_list_page_select(&background, 0);
+#if BOARD_TWO_BUTTONS
+    tm_value_popup_init(&picker,&editor,"Seconds",timer.duration_ms/1000,
+                        1,COUNTDOWN_MAX_SECONDS,1,false,false,picker_event);
+#else
     tm_digit_popup_init(&picker, &editor, "Seconds", timer.duration_ms / 1000,
                         TM_DECIMALS_0, 1, COUNTDOWN_MAX_SECONDS, false, false, picker_event);
+#endif
     tm_page_set_auto_input(&picker.page, false);
     tm_jump_to_page(&background, &picker);
     editing = true;
@@ -102,10 +116,12 @@ static void draw(void)
         uint32_t now = hardware_millis(), elapsed = now - last_edit;
         last_edit = now;
         tm_ui_proc(&editor, elapsed > 1000 ? 1000 : elapsed);
+#if !BOARD_TWO_BUTTONS
         if (tm_ui_current_page(&editor) == &picker.page && !picker.editing) {
             tm_digit_popup_toggle_editing(&picker);
             tm_ui_invalidate(&editor);
         }
+    #endif
         if (tm_ui_current_page(&editor) == &background.page && editor.state == TM_STATE_PROC)
             editing = false;
         else { ui_bitmap(&editor.fb, UI_STATUS_H); return; }
@@ -117,14 +133,20 @@ static void draw(void)
     const char *const actions[] = {"Start", "Pause", "Resume", "Restart"};
     format_time(remaining, timer.remaining_ms);
     format_time(duration, timer.duration_ms);
+#if LCD_HEIGHT_COMPACT
+    ui_text_center(UI_CONTENT_Y,COLOR_TEXT,1,remaining);
+    (void)states;
+#else
     ui_text_center(27, timer.state == COUNTDOWN_FINISHED ? COLOR_ACCENT : COLOR_TEXT, 4, remaining);
     ui_text_center(64, COLOR_MUTED, 1, states[timer.state]);
     ui_progress(UI_MARGIN, 75, LCD_WIDTH - 2 * UI_MARGIN, 2,
                 (timer.duration_ms - timer.remaining_ms) * 100 / timer.duration_ms, COLOR_ACCENT);
+#endif
     options[DURATION] = (tm_option){.text = "Duration", .kind = TM_OPTION_TEXT, .content = duration};
     options[ACTION] = (tm_option){.text = actions[timer.state]};
     options[RESET] = (tm_option){.text = "Reset"};
-    ui_menu(80, LCD_HEIGHT - 80, ITEM_COUNT, selected, options);
+    const int menu_y=LCD_HEIGHT_COMPACT ? UI_CONTENT_Y+12 : 80;
+    ui_menu(menu_y, LCD_HEIGHT - menu_y, ITEM_COUNT, selected, options);
 }
 
 const app_t timer_app = {.title = "Timer", .init = init, .enter = enter,

@@ -8,7 +8,7 @@
 #include <stdio.h>
 #include <string.h>
 
-/* One bounded page, no open directory or file handles when launching an app. */
+/* One bounded page; scans close all directory handles. */
 static file_browser_t browser;
 static int selected, count;
 static int parent_row, first_file, prev_row, next_row, refresh_row;
@@ -85,11 +85,6 @@ static bool input(shell_key_t key)
             if (browser.entries[i].directory) {
                 if (file_browser_open(&browser, i)) shell_notify("Path too long");
                 else { selected = 0; scan(); }
-            } else if (file_is_nes(browser.entries[i].name)) {
-                char path[FILE_PATH_MAX];
-                if (file_browser_path(&browser, SDCARD_ROOT, browser.entries[i].name, path))
-                    shell_notify("Path too long");
-                else emulator_open(path);
             } else shell_notify("File type unsupported");
         }
     }
@@ -104,5 +99,3 @@ static void draw(void)
 }
 
 const app_t files_app = {.title = "Files", .enter = enter, .input = input, .draw = draw};
-/* NES launches the same browser, including its bounded storage and paging. */
-const app_t nes_app = {.title = "NES", .enter = enter, .input = input, .draw = draw};

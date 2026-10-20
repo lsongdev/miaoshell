@@ -37,13 +37,21 @@ static void draw(void)
     snprintf(time, sizeof(time), "%02u:%02u:%02u", seconds / 3600 % 100,
              seconds / 60 % 60, seconds % 60);
     snprintf(fraction, sizeof(fraction), ".%02u", (unsigned)(watch.elapsed_ms / 10 % 100));
+#if LCD_HEIGHT_COMPACT
+    char compact[16];
+    snprintf(compact,sizeof(compact),"%s%s",time,fraction);
+    ui_text_center(UI_CONTENT_Y,COLOR_TEXT,1,compact);
+    (void)states;
+#else
     ui_text_center(28, COLOR_TEXT, 3, time);
     ui_text_center(59, COLOR_ACCENT, 2, fraction);
     ui_text_center(81, COLOR_MUTED, 1, states[watch.state]);
+#endif
     options[ACTION] = (tm_option){.text = actions[watch.state]};
     options[RESET] = (tm_option){.text = "Reset"};
     if (watch.state == STOPWATCH_LIMIT) selected = ACTION;
-    ui_menu(96, LCD_HEIGHT - 96, watch.state == STOPWATCH_LIMIT ? 1 : ITEM_COUNT, selected, options);
+    const int menu_y=LCD_HEIGHT_COMPACT ? UI_CONTENT_Y+12 : 96;
+    ui_menu(menu_y, LCD_HEIGHT - menu_y, watch.state == STOPWATCH_LIMIT ? 1 : ITEM_COUNT, selected, options);
 }
 
 const app_t stopwatch_app = {.title = "Stopwatch", .init = init, .enter = enter,

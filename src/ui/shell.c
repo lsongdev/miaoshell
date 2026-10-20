@@ -16,9 +16,21 @@
 #define NOTIFY_DURATION_MS 3000
 
 static const app_t *const apps[] = {
-    &wifi_app, &light_app, &thermometer_app, &sound_app, &morse_app,
-    &snake_app, &twenty48_app, &nes_app, &mqtt_app, &clock_app, &timer_app, &stopwatch_app,
-    &files_app, &settings_app, &about_app,
+    &wifi_app,
+#if BOARD_HAS_SENSORS
+    &light_app, &thermometer_app,
+#endif
+#if BOARD_HAS_BUZZER
+    &sound_app, &morse_app,
+#endif
+#if !LCD_HEIGHT_COMPACT
+    &snake_app, &twenty48_app,
+#endif
+    &mqtt_app, &clock_app, &timer_app, &stopwatch_app,
+#if BOARD_HAS_SDCARD
+    &files_app,
+#endif
+    &settings_app, &about_app,
 };
 #define APP_COUNT ((int)(sizeof(apps) / sizeof(apps[0])))
 _Static_assert(sizeof(apps) / sizeof(apps[0]) == sizeof(app_icons) / sizeof(app_icons[0]),
@@ -122,6 +134,15 @@ static const tm_msg key_messages[KEY_NONE] = {
 
 static void editor_input(shell_key_t key)
 {
+#if BOARD_TWO_BUTTONS
+    if (key==KEY_UP || key==KEY_DOWN) {
+        keyboard_t *k=&editor.keyboard;
+        int pos=k->row*10+k->column;
+        pos=(pos+(key==KEY_UP ? 44 : 1))%45;
+        k->row=pos/10; k->column=pos%10;
+        return;
+    }
+#endif
     edit_result_t result = keyboard_input(&editor.keyboard, key);
     if (result == EDITING) return;
     shell_edit_done_t done = editor.done;
@@ -134,6 +155,10 @@ static void editor_input(shell_key_t key)
 
 static void home_input(shell_key_t key)
 {
+#if BOARD_LIMITED_INPUT
+    if (key==KEY_UP) { tm_ui_send(&home_ui,TM_MSG_PREV); return; }
+    if (key==KEY_DOWN) { tm_ui_send(&home_ui,TM_MSG_NEXT); return; }
+#endif
     if (key < KEY_B) tm_ui_send(&home_ui, key_messages[key]);
 }
 
@@ -185,9 +210,31 @@ static void draw_editor(void)
     char count[12];
     snprintf(count, sizeof(count), "%u/%u", (unsigned)k->length, (unsigned)k->limit);
     int count_x = LCD_WIDTH - UI_MARGIN - display_text_width(count, 1);
+#if !LCD_HEIGHT_COMPACT
     display_text(count_x, 19, COLOR_MUTED, 1, count);
     display_text_fit(UI_MARGIN, 19, count_x - UI_MARGIN - 6, COLOR_TEXT, 1, editor.title);
+#else
+    (void)count_x;
+#endif
 
+#if LCD_HEIGHT_COMPACT
+    size_t visible_chars=(LCD_WIDTH-6)/DISPLAY_CHAR_WIDTH;
+    const char *tail=k->text+(k->length>visible_chars ? k->length-visible_chars : 0);
+    display_text_fit(3,UI_STATUS_H+2,LCD_WIDTH-6,COLOR_TEXT,1,tail);
+    const char *keys=keyboard_keys(k);
+    if (k->row<4) {
+        for (int c=0;c<10;c++) {
+            int x=c*(LCD_WIDTH/10);
+            bool chosen=c==k->column;
+            if (chosen) display_fill_rect(x,LCD_HEIGHT-25,LCD_WIDTH/10,12,COLOR_ACCENT);
+            display_glyph(x+2,LCD_HEIGHT-23,chosen ? COLOR_ON_ACCENT : COLOR_TEXT,1,keys[k->row*10+c]);
+        }
+        display_printf(3,LCD_HEIGHT-10,COLOR_MUTED,1,"Row %u/4",(unsigned)k->row+1);
+    } else {
+        static const char *const controls[]={"abc","123","Space","Del","OK"};
+        display_text_fit(3,LCD_HEIGHT-23,LCD_WIDTH-6,COLOR_ACCENT,1,controls[k->column]);
+    }
+#else
     /* Input box shows the tail of the text so the cursor stays visible. */
     display_rect(3, 29, LCD_WIDTH - 6, 14, COLOR_ACCENT);
     char visible[25];
@@ -217,6 +264,7 @@ static void draw_editor(void)
         display_fill_rect(x[c], 109, width[c], 18, selected ? COLOR_ACCENT : COLOR_SURFACE);
         display_text(x[c] + (width[c] - display_text_width(label, 1)) / 2, 114, fg, 1, label);
     }
+#endif
 }
 
 static void draw(void)
@@ -246,10 +294,17 @@ static void draw(void)
 void shell_splash(void)
 {
     display_clear(COLOR_BG);
+#if LCD_HEIGHT_COMPACT
+    ui_text_center(8,COLOR_ACCENT,1,"XiaoMiao Shell");
+    ui_text_center(28,COLOR_TEXT,1,"Starting...");
+    ui_text_center(44,COLOR_MUTED,1,FIRMWARE_VERSION);
+
+#else
     ui_text_center(40, COLOR_ACCENT, 2, "XiaoMiao");
     ui_text_center(60, COLOR_TEXT, 1, "Shell");
     ui_text_center(96, COLOR_MUTED, 1, "Starting...");
     ui_text_center(108, COLOR_MUTED, 1, FIRMWARE_VERSION);
+#endif
     display_flush();
 }
 

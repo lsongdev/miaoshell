@@ -6,6 +6,7 @@
 #include "sdmmc_cmd.h"
 #include "esp_log.h"
 
+#if BOARD_HAS_SDCARD
 static sdmmc_card_t *card;
 
 bool sdcard_mounted(void) { return card != NULL; }
@@ -49,3 +50,10 @@ esp_err_t sdcard_retry(void)
     }
     return sdcard_mount();
 }
+
+#else
+bool sdcard_mounted(void) { return false; }
+uint64_t sdcard_capacity(void) { return 0; }
+esp_err_t sdcard_mount(void) { return ESP_ERR_NOT_SUPPORTED; }
+esp_err_t sdcard_retry(void) { return ESP_ERR_NOT_SUPPORTED; }
+#endif

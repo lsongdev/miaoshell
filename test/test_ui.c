@@ -67,8 +67,8 @@ bool mqtt_service_publish(const char *topic,const char *message) {
     snprintf(service_mqtt.note,sizeof(service_mqtt.note),"Publish acknowledged"); return true;
 }
 static const char *output_dir;
-esp_err_t st7735_init(void) { return ESP_OK; }
-void st7735_write_rows(int y, int rows, const uint16_t *pixels) {
+esp_err_t lcd_panel_init(void) { return ESP_OK; }
+void lcd_panel_write_rows(int y, int rows, const uint16_t *pixels) {
     assert(y >= 0 && y + rows <= LCD_HEIGHT);
     memcpy(panel + y * LCD_WIDTH, pixels, rows * LCD_WIDTH * sizeof(*pixels));
 }
@@ -101,7 +101,7 @@ static void empty(void) {}
 const app_t light_app = {.title="Light", .enter=enter, .leave=leave, .draw=empty};
 APP(thermometer_app,"Temp"); APP(sound_app,"Sound");
 APP(morse_app,"Morse"); APP(snake_app,"Snake"); APP(twenty48_app,"2048");
-APP(nes_app,"NES"); APP(buttons_app,"Buttons");
+APP(buttons_app,"Buttons");
 APP(files_app,"Files");
 bool button_pressed(shell_key_t key) { return held_keys[key]; }
 static bool game_mode, pause_game;
@@ -194,7 +194,7 @@ int main(int argc, char **argv) {
     service_wifi.count=2; service_wifi.policy.scanning=false; service_wifi.scan_revision++;
     settle(); snapshot("wifi-results");
     key(KEY_B,false); assert(left==2); /* Wi-Fi -> home */
-    for (int i=0;i<8;i++) key(KEY_RIGHT,false);
+    for (int i=0;i<7;i++) key(KEY_RIGHT,false);
     key(KEY_A,false); /* Home -> MQTT */
     snapshot("mqtt-setup");
     for(int i=0;i<4;i++) key(KEY_DOWN,false);
@@ -354,4 +354,5 @@ int main(int argc, char **argv) {
     pending=KEY_A; frame(); assert(game_inputs==1);
     shell_close_app(); assert(game_leaves==1);
     puts("Shell navigation, editing, appearance, persistence and rendering tests passed");
+    return 0;
 }
