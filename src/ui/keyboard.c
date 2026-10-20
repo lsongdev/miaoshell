@@ -16,6 +16,11 @@ void keyboard_begin(keyboard_t *k, const char *initial, size_t limit) {
 static void append(keyboard_t *k,char c) {
     if (k->length<k->limit) { k->text[k->length++]=c; k->text[k->length]=0; }
 }
+void keyboard_step(keyboard_t *k, bool forward) {
+    int position = (k->row * 10 + k->column + (forward ? 1 : 44)) % 45;
+    k->row = position / 10;
+    k->column = position % 10;
+}
 edit_result_t keyboard_input(keyboard_t *k, shell_key_t key) {
     if (key==KEY_B) return CANCELLED;
     if (key==KEY_UP) k->row=(k->row+4)%5;

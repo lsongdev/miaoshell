@@ -1,6 +1,5 @@
 #pragma once
 #include <tinymenu.h>
-#include "BoardConfig.h"
 #include "custom_icons.h"
 /* 30x30 icons from tinymenu/examples/demo/tm_demo.c. */
 static const tm_icon demo_icons[] = { // in HOME_* order
@@ -124,21 +123,4 @@ static const tm_icon demo_icons[] = { // in HOME_* order
         0x01, 0x03, 0x07, 0x0F, 0x1F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F,
         0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x1F, 0x0F, 0x07, 0x03, 0x01,
     }, // Lock
-};
-static const uint8_t *const app_icons[] = {
-    demo_icons[2],
-#if BOARD_HAS_SENSORS
-    demo_icons[0], demo_icons[3],
-#endif
-#if BOARD_HAS_BUZZER
-    demo_icons[1], morse_icon,
-#endif
-#if !LCD_HEIGHT_COMPACT
-    snake_icon, twenty48_icon,
-#endif
-    mqtt_icon, demo_icons[6], timer_icon, stopwatch_icon,
-#if BOARD_HAS_SDCARD
-    files_icon,
-#endif
-    demo_icons[4], demo_icons[5],
 };

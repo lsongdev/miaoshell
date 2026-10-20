@@ -1,6 +1,6 @@
 #include "motion.h"
 #include "sensor_math.h"
-#include "BoardConfig.h"
+#include "boards/board.h"
 #include "esp_log.h"
 #include <string.h>
 #include <float.h>

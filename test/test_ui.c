@@ -1,109 +1,5 @@
-/* Exercise the real shell, tinymenu, color compositor and dirty-row driver on host. */
-#include <assert.h>
-#include <stdio.h>
-#include <string.h>
-#include "ui/shell.h"
-#include "ui/app.h"
-#include "ui/appearance.h"
-#include "services/mqtt_service.h"
-#include "nvs.h"
-#include "ui/widgets.h"
-#include "ui/theme.h"
-#include "hal/hardware.h"
-#include "hal/display.h"
+#include "host/ui_fixture.h"
 
-/* In-memory NVS keeps persistence and failure paths in the host regression. */
-static unsigned char stored[256];
-static size_t stored_size;
-static bool fail_save;
-esp_err_t nvs_open(const char *name, int mode, nvs_handle_t *handle) {
-    assert(!strcmp(name,"appearance")); (void)mode; *handle=1; return ESP_OK;
-}
-esp_err_t nvs_get_blob(nvs_handle_t handle, const char *key, void *data, size_t *size) {
-    (void)handle; assert(!strcmp(key,"style"));
-    if (!stored_size || *size < stored_size) return 1;
-    memcpy(data,stored,stored_size); *size=stored_size; return ESP_OK;
-}
-esp_err_t nvs_set_blob(nvs_handle_t handle, const char *key, const void *data, size_t size) {
-    (void)handle; assert(!strcmp(key,"style") && size<=sizeof(stored));
-    if (fail_save) return 1;
-    memcpy(stored,data,size); stored_size=size; return ESP_OK;
-}
-esp_err_t nvs_commit(nvs_handle_t handle) { (void)handle; return ESP_OK; }
-void nvs_close(nvs_handle_t handle) { (void)handle; }
-
-static uint16_t panel[LCD_WIDTH * LCD_HEIGHT];
-static uint32_t now;
-static shell_key_t pending = KEY_NONE;
-static bool pending_long;
-static bool held_keys[KEY_NONE];
-static int entered, left, committed, about_entered;
-static char result[129];
-static wifi_snapshot_t service_wifi;
-static unsigned scans, mqtt_connects, mqtt_publishes;
-static mqtt_snapshot_t service_mqtt;
-static unsigned timer_alerts;
-static bool alert_sounding;
-static uint32_t alert_time;
-void buzzer_alert(void) { timer_alerts++; alert_sounding=true; alert_time=now; }
-void buzzer_alert_stop(void) { alert_sounding=false; }
-void buzzer_tick(uint32_t tick) { if (tick-alert_time>=3000) alert_sounding=false; }
-void mqtt_service_snapshot(mqtt_snapshot_t *out) { *out=service_mqtt; }
-esp_err_t mqtt_settings_load(mqtt_settings_t *settings) {
-    *settings=(mqtt_settings_t){.host="broker.example.com", .port=1883, .topic="test", .message="hello"};
-    return ESP_OK;
-}
-bool mqtt_settings_valid(const mqtt_settings_t *settings) { return settings->host[0] && settings->port; }
-esp_err_t mqtt_settings_save(const mqtt_settings_t *settings) { (void)settings; return ESP_OK; }
-bool mqtt_service_connect(const mqtt_settings_t *settings) {
-    assert(settings->port==1883); mqtt_connects++;
-    service_mqtt=(mqtt_snapshot_t){.connected=true,.running=true,.note="Connected"}; return true;
-}
-bool mqtt_service_disconnect(void) {
-    service_mqtt=(mqtt_snapshot_t){.note="Disconnected"}; return true;
-}
-bool mqtt_service_publish(const char *topic,const char *message) {
-    assert(!strcmp(topic,"test") && !strcmp(message,"hello")); mqtt_publishes++;
-    snprintf(service_mqtt.note,sizeof(service_mqtt.note),"Publish acknowledged"); return true;
-}
-static const char *output_dir;
-esp_err_t lcd_panel_init(void) { return ESP_OK; }
-void lcd_panel_write_rows(int y, int rows, const uint16_t *pixels) {
-    assert(y >= 0 && y + rows <= LCD_HEIGHT);
-    memcpy(panel + y * LCD_WIDTH, pixels, rows * LCD_WIDTH * sizeof(*pixels));
-}
-uint32_t hardware_millis(void) { return now; }
-void clock_update(bool online) { (void)online; }
-static bool clock_ready = true;
-static struct tm clock_now = {.tm_year=126, .tm_mon=9, .tm_mday=17,
-                             .tm_hour=12, .tm_min=34, .tm_sec=56, .tm_wday=6};
-bool clock_read(struct tm *out) { if (!clock_ready) return false; *out=clock_now; return true; }
-bool clock_text(char out[6]) {
-    if (!clock_ready) { out[0]=0; return false; }
-    strftime(out,6,"%H:%M",&clock_now); return true;
-}
-void wifi_manager_snapshot(wifi_snapshot_t *out) { *out=service_wifi; }
-bool wifi_manager_scan(void) { scans++; service_wifi.policy.scanning=true; return true; }
-bool wifi_manager_join(const char *ssid, const char *password) { (void)ssid; (void)password; return true; }
-bool wifi_manager_forget(void) { return true; }
-void buttons_poll(uint32_t time, input_handler_t handler, void *user) {
-    (void)time;
-    if (pending != KEY_NONE) {
-        shell_key_t key = pending;
-        pending = KEY_NONE;
-        if (handler) handler(key, pending_long, user);
-    }
-}
-static void enter(void) { entered++; }
-static void leave(void) { left++; }
-static void empty(void) {}
-#define APP(name, label) const app_t name = {.title=label, .draw=empty}
-const app_t light_app = {.title="Light", .enter=enter, .leave=leave, .draw=empty};
-APP(thermometer_app,"Temp"); APP(sound_app,"Sound");
-APP(morse_app,"Morse"); APP(snake_app,"Snake"); APP(twenty48_app,"2048");
-APP(buttons_app,"Buttons");
-APP(files_app,"Files");
-bool button_pressed(shell_key_t key) { return held_keys[key]; }
 static bool game_mode, pause_game;
 static unsigned game_inputs, game_ticks, game_leaves;
 static bool game_active(void) { return game_mode; }
@@ -114,39 +10,18 @@ static void game_tick(uint32_t time) {
 static bool game_input(shell_key_t key) { (void)key; game_inputs++; return true; }
 static void game_leave(void) { game_leaves++; }
 static void game_draw(void) {
-    display_fill_rect(0, game_mode ? 0 : 16, LCD_WIDTH, game_mode ? LCD_HEIGHT : LCD_HEIGHT-16, COLOR_ACCENT);
+    display_fill_rect(0, 0, LCD_WIDTH, LCD_HEIGHT, COLOR_ACCENT);
 }
 static const app_t test_game = {
     .title="Test NES", .tick=game_tick, .input=game_input,
-    .leave=game_leave, .draw=game_draw, .gameplay=game_active,
+    .leave=game_leave, .draw=game_draw, .fullscreen=game_active,
 };
-static void enter_about(void) { about_entered++; }
-const app_t about_app = {.title="About", .enter=enter_about, .draw=empty};
-static void frame(void) { now += 10; shell_tick(); }
-static void settle(void) { for(int i=0;i<150;i++) frame(); }
-static void key(shell_key_t key, bool hold) {
-    pending=key; pending_long=hold; frame(); settle();
-}
-static void done(const char *value) {
-    committed++;
-    snprintf(result, sizeof(result), "%s", value);
-}
+
 static void chained(const char *value) {
     done(value);
     shell_edit("Password", "", 63, done);
 }
-static void snapshot(const char *name) {
-    char path[512];
-    snprintf(path,sizeof(path),"%s/%s.ppm",output_dir,name);
-    FILE *file=fopen(path,"wb"); assert(file);
-    fprintf(file,"P6\n%d %d\n255\n",LCD_WIDTH,LCD_HEIGHT);
-    for (int i=0;i<LCD_WIDTH*LCD_HEIGHT;i++) {
-        uint16_t c=__builtin_bswap16(panel[i]);
-        unsigned char rgb[]={((c>>11)&31)*255/31,((c>>5)&63)*255/63,(c&31)*255/31};
-        fwrite(rgb,1,3,file);
-    }
-    fclose(file);
-}
+
 int main(int argc, char **argv) {
     assert(argc==2); output_dir=argv[1];
     service_wifi.policy.state=NET_ONLINE;
@@ -181,8 +56,8 @@ int main(int argc, char **argv) {
     /* Dynamic menus shrinking below the prior selection must render safely. */
     static tm_option options[12];
     for (int i=0;i<12;i++) options[i]=(tm_option){.text="Network",.kind=TM_OPTION_INT,.val=i};
-    ui_menu(16,112,12,11,options);
-    ui_menu(16,112,1,0,options);
+    ui_menu(0,LCD_HEIGHT,12,11,options);
+    ui_menu(0,LCD_HEIGHT,1,0,options);
     /* Wi-Fi is first and About remains last. */
     key(KEY_LEFT,false); key(KEY_LEFT,false); key(KEY_A,false); assert(about_entered==1);
     key(KEY_B,false); key(KEY_RIGHT,false); key(KEY_A,false); /* Home -> Wi-Fi */
@@ -211,21 +86,19 @@ int main(int argc, char **argv) {
     clock_now.tm_sec++; settle();
     assert(memcmp(clock_panel,panel,sizeof(panel))); /* Seconds update live. */
     clock_now.tm_sec--; service_wifi.policy.state=NET_IDLE; settle();
-    const size_t content_offset=LCD_WIDTH*UI_STATUS_H;
-    const size_t content_bytes=sizeof(panel)-content_offset*sizeof(panel[0]);
-    assert(!memcmp(clock_panel+content_offset,panel+content_offset,content_bytes));
+    assert(!memcmp(clock_panel,panel,sizeof(panel)));
     clock_ready=false; settle(); snapshot("clock-offline");
-    assert(memcmp(clock_panel+content_offset,panel+content_offset,content_bytes));
+    assert(memcmp(clock_panel,panel,sizeof(panel)));
     memcpy(clock_panel,panel,sizeof(panel));
     service_wifi.policy.state=NET_ONLINE; settle(); snapshot("clock-syncing");
-    assert(memcmp(clock_panel+content_offset,panel+content_offset,content_bytes));
+    assert(memcmp(clock_panel,panel,sizeof(panel)));
     clock_ready=true;
     clock_now.tm_hour=23; clock_now.tm_min=59; clock_now.tm_sec=59;
     settle(); memcpy(clock_panel,panel,sizeof(panel));
     clock_now.tm_mday=18; clock_now.tm_wday=0;
     clock_now.tm_hour=0; clock_now.tm_min=0; clock_now.tm_sec=0; settle();
-    assert(memcmp(clock_panel+LCD_WIDTH*30,panel+LCD_WIDTH*30,LCD_WIDTH*8*sizeof(panel[0])));
-    assert(memcmp(clock_panel+LCD_WIDTH*87,panel+LCD_WIDTH*87,LCD_WIDTH*8*sizeof(panel[0])));
+    assert(memcmp(clock_panel+LCD_WIDTH*UI_LAYOUT_Y(30),panel+LCD_WIDTH*UI_LAYOUT_Y(30),LCD_WIDTH*8*sizeof(panel[0])));
+    assert(memcmp(clock_panel+LCD_WIDTH*UI_LAYOUT_Y(87),panel+LCD_WIDTH*UI_LAYOUT_Y(87),LCD_WIDTH*8*sizeof(panel[0])));
     snapshot("clock-midnight");
     key(KEY_B,false); key(KEY_RIGHT,false);
     key(KEY_A,false); /* Home -> Timer */
@@ -271,7 +144,7 @@ int main(int argc, char **argv) {
     key(KEY_A,false); key(KEY_B,false); /* Resume, then leave. */
     now+=10000; frame();
     key(KEY_A,false); /* Reopen: elapsed time advanced in the background. */
-    assert(memcmp(watch_panel+LCD_WIDTH*28,panel+LCD_WIDTH*28,LCD_WIDTH*24*sizeof(panel[0])));
+    assert(memcmp(watch_panel+LCD_WIDTH*UI_LAYOUT_Y(28),panel+LCD_WIDTH*UI_LAYOUT_Y(28),LCD_WIDTH*24*sizeof(panel[0])));
     snapshot("stopwatch-background");
     memcpy(watch_panel,panel,sizeof(panel));
     key(KEY_B,false); key(KEY_LEFT,false); key(KEY_A,false); /* Open Timer. */
@@ -279,7 +152,7 @@ int main(int argc, char **argv) {
     key(KEY_RIGHT,false); key(KEY_A,false); /* Return to Stopwatch. */
     now+=10000; frame();
     assert(timer_alerts==2);
-    assert(memcmp(watch_panel+LCD_WIDTH*28,panel+LCD_WIDTH*28,LCD_WIDTH*24*sizeof(panel[0])));
+    assert(memcmp(watch_panel+LCD_WIDTH*UI_LAYOUT_Y(28),panel+LCD_WIDTH*UI_LAYOUT_Y(28),LCD_WIDTH*24*sizeof(panel[0])));
     key(KEY_A,false); /* Pause stopwatch. */
     key(KEY_DOWN,false); key(KEY_A,false); /* Reset. */
     memcpy(watch_panel,panel,sizeof(panel));
@@ -320,9 +193,9 @@ int main(int argc, char **argv) {
     assert(appearance_save(&saved,TM_MENU_ICON_LIST)); settle();
     snapshot("home-list");
     assert(appearance_save(&saved,TM_MENU_TILE)); settle();
-    uint8_t test_buffer[LCD_WIDTH * 112 / 8];
+    uint8_t test_buffer[LCD_WIDTH * ((LCD_HEIGHT + 7) / 8)];
     tm_ui test_context;
-    ui_context_init(&test_context,test_buffer,112);
+    ui_context_init(&test_context,test_buffer,LCD_HEIGHT);
     assert(!memcmp(&test_context.params,appearance_params(),sizeof(test_context.params)));
     /* Classic/default presets and failed writes retain usable live settings. */
     settings_app.enter();

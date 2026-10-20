@@ -1,6 +1,6 @@
 #include "sdcard.h"
 #include "spi_bus.h"
-#include "BoardConfig.h"
+#include "boards/board.h"
 #include "driver/sdspi_host.h"
 #include "esp_vfs_fat.h"
 #include "sdmmc_cmd.h"

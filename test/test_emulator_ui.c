@@ -6,12 +6,15 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
-#include "ui/apps/emulator_app.h"
+#include "apps/nes/nes.h"
+#include "apps/registry.h"
+#include "ui/shell.h"
+#include "services/wifi_manager.h"
 #include "ui/widgets.h"
 #include "hal/sdcard.h"
-#include "hal/display.h"
-#include "emulators/nes_player.h"
-#include "services/file_browser.h"
+#include "hal/display/display.h"
+#include "apps/nes/nes_player.h"
+#include "apps/files/file_browser.h"
 #include "services/wifi_manager.h"
 
 static const app_t *active, *parents[4];
@@ -38,14 +41,18 @@ bool sdcard_mounted(void) { return mounted; }
 esp_err_t sdcard_mount(void) { mounted = mount_ok; return mount_ok ? ESP_OK : 1; }
 esp_err_t sdcard_retry(void) { return sdcard_mount(); }
 void shell_notify(const char *text) { snprintf(notice, sizeof(notice), "%s", text); }
-void shell_open_app(const app_t *app) {
+bool shell_open_app(const app_t *app) {
     if (active) parents[parent_count++] = active;
     active = app;
     if (app->enter) app->enter();
+    return true;
 }
 void shell_close_app(void) {
     if (active->leave) active->leave();
     active = parent_count ? parents[--parent_count] : NULL;
+}
+void shell_home(void) {
+    while (active) shell_close_app();
 }
 int ui_menu_move(int selected, int count, int delta) { return (selected + count + delta) % count; }
 void ui_menu(int y, int height, int count, int selected, tm_option *options) {
@@ -103,28 +110,28 @@ int main(void)
     emulator_open(path); /* Explicit test-only launch; Files no longer invokes NES. */
     assert(active == &emulator_app && parents[parent_count - 1] == &files_app && parent_count == 1);
     assert(radio_suspended);
-    assert(!active->gameplay()); active->draw();
-    pressed[KEY_A] = true; tick(5); assert(active->gameplay());
+    assert(!active->fullscreen()); active->draw();
+    pressed[KEY_A] = true; tick(5); assert(active->fullscreen());
     tick(20); active->draw(); assert(pixel_rows >= 128);
     pressed[KEY_A] = false; tick(5); /* Release launch key gate. */
-    pressed[KEY_B] = true; tick(1000); assert(active->gameplay());
-    pressed[KEY_A] = true; tick(5); tick(799); assert(active->gameplay());
-    tick(1); assert(!active->gameplay());
+    pressed[KEY_B] = true; tick(1000); assert(active->fullscreen());
+    pressed[KEY_A] = true; tick(5); tick(799); assert(active->fullscreen());
+    tick(1); assert(!active->fullscreen());
     memset(pressed, 0, sizeof(pressed));
-    select_label("Start"); assert(active->gameplay());
+    select_label("Start"); assert(active->fullscreen());
     tick(5); tick(20);
     pressed[KEY_A] = pressed[KEY_B] = true; tick(5); tick(800);
-    assert(!active->gameplay());
+    assert(!active->fullscreen());
     memset(pressed, 0, sizeof(pressed));
     select_label("Exit");
     assert(!active && !parent_count);
     assert(!radio_suspended);
     shell_open_app(&files_app); select_label("+ roms"); select_label("Test.NES"); emulator_open(path); tick(5);
-    assert(active == &emulator_app && active->gameplay());
+    assert(active == &emulator_app && active->fullscreen());
     /* Simulate leaving gameplay with long B, then enter a missing ROM. */
     shell_close_app(); assert(active == &files_app);
     assert(!unlink(path));
-    emulator_open(path); tick(5); assert(active == &emulator_app && !active->gameplay());
+    emulator_open(path); tick(5); assert(active == &emulator_app && !active->fullscreen());
     assert(!radio_suspended);
     active->draw(); key(KEY_B); assert(active == &files_app);
     key(KEY_B); /* Back to SD root. */

@@ -7,9 +7,6 @@
 extern "C" {
 #endif
 
-/* `clock` is centred; pass NULL to leave it out. */
-void ui_status_bar(const char *title, const char *clock, int signal_bars);
-
 /* Transient message bar drawn over the bottom of the content. */
 void ui_toast(const char *message);
 
@@ -24,11 +21,11 @@ void ui_status_line(int y, uint16_t dot, const char *text);
 void ui_info_row(int y, const char *label, const char *value);
 void ui_divider(int y);
 void ui_text_center(int y, uint16_t color, int scale, const char *text);
+/* Reduce the integer font scale when needed to keep a whole value visible. */
+void ui_text_center_fit(int y, uint16_t color, int preferred_scale, const char *text);
 void ui_progress(int x, int y, int w, int h, int percent, uint16_t color);
 
-void ui_signal_icon(int x, int y, int bars, uint16_t on, uint16_t off);
 void ui_lock_icon(int x, int y, uint16_t color);
-int ui_rssi_bars(int rssi);
 
 #ifdef __cplusplus
 }

@@ -2,23 +2,9 @@
 #include <string.h>
 #include "theme.h"
 #include "appearance.h"
-#include "hal/display.h"
+#include "hal/display/display.h"
 
 #include "hal/hardware.h"
-
-void ui_status_bar(const char *title, const char *clock, int signal_bars)
-{
-    display_fill_rect(0, 0, LCD_WIDTH, UI_STATUS_H - 1, COLOR_SURFACE);
-    display_hline(0, UI_STATUS_H - 1, LCD_WIDTH, COLOR_DIVIDER);
-    int title_end = LCD_WIDTH - 20;
-    if (clock) {
-        int x = (LCD_WIDTH - display_text_width(clock, 1)) / 2;
-        display_text(x, (UI_STATUS_H-8)/2, COLOR_TEXT, 1, clock);
-        title_end = x - 4;
-    }
-    display_text_fit(5, (UI_STATUS_H-8)/2, title_end - 5, COLOR_TEXT, 1, title);
-    ui_signal_icon(LCD_WIDTH-16, (UI_STATUS_H-10)/2, signal_bars, COLOR_ACCENT, COLOR_DIVIDER);
-}
 
 void ui_toast(const char *message)
 {
@@ -26,12 +12,12 @@ void ui_toast(const char *message)
     display_fill_rect(0, y, LCD_WIDTH, UI_TOAST_H, COLOR_SURFACE);
     display_hline(0, y, LCD_WIDTH, COLOR_DIVIDER);
     display_fill_rect(0, y + 1, 3, UI_TOAST_H - 1, COLOR_ACCENT);
-    display_text_fit(7, y + 3, LCD_WIDTH - 10, COLOR_TEXT, 1, message);
+    display_text_fit(7 + DISPLAY_SAFE_INSET, y + 3, LCD_WIDTH - 10 - 2 * DISPLAY_SAFE_INSET, COLOR_TEXT, 1, message);
 }
 
 static void flush_composited(const tm_fb *fb, int16_t first, int16_t end, void *user)
 {
-    /* The shell composites the cached bitmap with status, app content and toast. */
+    /* The shell composites the cached bitmap with app content and toast. */
     (void)fb; (void)first; (void)end; (void)user;
 }
 
@@ -114,6 +100,16 @@ void ui_text_center(int y, uint16_t color, int scale, const char *text)
     display_text((LCD_WIDTH - display_text_width(text, scale)) / 2, y, color, scale, text);
 }
 
+void ui_text_center_fit(int y, uint16_t color, int preferred_scale, const char *text)
+{
+    int scale = preferred_scale;
+    while (scale > 1 && display_text_width(text, scale) > LCD_WIDTH - 2 * UI_MARGIN) scale--;
+    int width = display_text_width(text, scale);
+    if (width > LCD_WIDTH - 2 * UI_MARGIN)
+        display_text_fit(UI_MARGIN, y, LCD_WIDTH - 2 * UI_MARGIN, color, scale, text);
+    else ui_text_center(y, color, scale, text);
+}
+
 void ui_progress(int x, int y, int w, int h, int percent, uint16_t color)
 {
     if (percent < 0) percent = 0;
@@ -122,18 +118,8 @@ void ui_progress(int x, int y, int w, int h, int percent, uint16_t color)
     display_fill_rect(x, y, w * percent / 100, h, color);
 }
 
-void ui_signal_icon(int x, int y, int bars, uint16_t on, uint16_t off)
-{
-    for (int i = 0; i < 3; i++) {
-        int h = 3 + i * 3;
-        display_fill_rect(x + i * 4, y + 9 - h, 3, h, i < bars ? on : off);
-    }
-}
-
 void ui_lock_icon(int x, int y, uint16_t color)
 {
     display_rect(x + 1, y, 3, 4, color);
     display_fill_rect(x, y + 3, 5, 4, color);
 }
-
-int ui_rssi_bars(int rssi) { return rssi > -55 ? 3 : rssi > -75 ? 2 : 1; }

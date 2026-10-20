@@ -4,7 +4,7 @@
 #include <time.h>
 #include <stdlib.h>
 #include <string.h>
-#include "BoardConfig.h"
+#include "boards/board.h"
 #include "driver/gpio.h"
 #include "driver/ledc.h"
 #include "driver/adc.h"
@@ -15,6 +15,7 @@
 #include "ui/limited_input.h"
 static limited_input_t limited;
 #else
+#include "ui/input.h"
 static const int pins[KEY_NONE]={
     [KEY_UP]=BUTTON_UP_PIN,[KEY_DOWN]=BUTTON_DOWN_PIN,[KEY_LEFT]=BUTTON_LEFT_PIN,
     [KEY_RIGHT]=BUTTON_RIGHT_PIN,[KEY_A]=BUTTON_A_PIN,[KEY_B]=BUTTON_B_PIN};
@@ -26,7 +27,7 @@ static esp_adc_cal_characteristics_t calibration;
 uint32_t hardware_millis(void) { return (uint32_t)(esp_timer_get_time()/1000); }
 esp_err_t hardware_init(void) {
 #if BOARD_LIMITED_INPUT
-    limited_input_init(&limited);
+    limited_input_init(&limited, BOARD_TWO_BUTTONS);
 #ifdef BOARD_FOLOTOY
     gpio_config_t cfg={.pin_bit_mask=1ULL << 0,.mode=GPIO_MODE_INPUT};
     ESP_ERROR_CHECK(gpio_config(&cfg));
@@ -53,12 +54,16 @@ esp_err_t hardware_init(void) {
     }
     input_init(&input);
     buttons_poll(hardware_millis(), NULL, NULL);
+#endif
+#if BOARD_HAS_BUZZER
     ledc_timer_config_t timer={.speed_mode=LEDC_LOW_SPEED_MODE,.duty_resolution=LEDC_TIMER_8_BIT,
         .timer_num=LEDC_TIMER_0,.freq_hz=2000,.clk_cfg=LEDC_AUTO_CLK};
     ESP_ERROR_CHECK(ledc_timer_config(&timer));
     ledc_channel_config_t channel={.gpio_num=BUZZER_PIN,.speed_mode=LEDC_LOW_SPEED_MODE,
         .channel=LEDC_CHANNEL_0,.timer_sel=LEDC_TIMER_0,.duty=0};
     ESP_ERROR_CHECK(ledc_channel_config(&channel));
+#endif
+#if BOARD_HAS_SENSORS
     ESP_ERROR_CHECK(adc1_config_width(ADC_WIDTH_BIT_12));
     ESP_ERROR_CHECK(adc1_config_channel_atten(LIGHT_CHANNEL,ADC_ATTEN_DB_12));
     ESP_ERROR_CHECK(adc1_config_channel_atten(THERMISTOR_CHANNEL,ADC_ATTEN_DB_12));
@@ -169,9 +174,4 @@ bool clock_read(struct tm *out) {
     time_t now=time(NULL);
     if (now<1704067200) return false;
     return localtime_r(&now,out)!=NULL;
-}
-bool clock_text(char out[6]) {
-    struct tm local;
-    if (!clock_read(&local)) { out[0]=0; return false; }
-    strftime(out,6,"%H:%M",&local); return true;
 }

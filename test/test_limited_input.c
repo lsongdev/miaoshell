@@ -1,6 +1,6 @@
 #include <assert.h>
 #include <stdio.h>
-#include "BoardConfig.h"
+#include "boards/board.h"
 #include "ui/limited_input.h"
 static unsigned count;
 static shell_key_t last;
@@ -15,12 +15,19 @@ static void sample(bool prev,bool next,bool ok,uint32_t elapsed) {
     limited_input_update(&state,pressed,now,event,NULL);
 }
 int main(void) {
-    limited_input_init(&state);
+    limited_input_init(&state, BOARD_TWO_BUTTONS);
     sample(false,false,false,1);
     sample(false,true,false,1); sample(false,true,false,25);
     assert(count==0);
+    assert(limited_input_pressed(&state, KEY_DOWN));
+    assert(limited_input_pressed(&state, KEY_UP) == (bool)BOARD_TWO_BUTTONS);
+    assert(!limited_input_pressed(&state, KEY_LEFT));
+    assert(limited_input_pressed(&state, KEY_RIGHT) == !BOARD_TWO_BUTTONS);
+    assert(!limited_input_pressed(&state, KEY_NONE));
     sample(false,false,false,20); sample(false,false,false,25);
     assert(count==1 && last==KEY_DOWN && !home);
+    assert(!limited_input_pressed(&state, KEY_DOWN));
+    assert(!limited_input_pressed(&state, KEY_UP));
     sample(false,true,false,1); sample(false,true,false,25);
     sample(false,true,false,400);
     assert(count==2 && last==(BOARD_TWO_BUTTONS ? KEY_UP : KEY_RIGHT));
@@ -35,7 +42,7 @@ int main(void) {
     sample(false,false,true,800); assert(count==6);
     sample(false,false,false,1); sample(false,false,false,25); assert(count==6);
     // Rollover must preserve long-press timing.
-    limited_input_init(&state); now=UINT32_MAX-100;
+    limited_input_init(&state, BOARD_TWO_BUTTONS); now=UINT32_MAX-100;
     sample(false,false,false,1);
     sample(false,false,true,1); sample(false,false,true,25);
     sample(false,false,true,450); assert(count==7 && last==KEY_B && !home);

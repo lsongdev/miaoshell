@@ -1,0 +1,23 @@
+/* Ordered home entries: app and icon stay together. Included with APP defined. */
+APP(wifi_app, demo_icons[2])
+#if BOARD_HAS_SENSORS
+APP(light_app, demo_icons[0])
+APP(thermometer_app, demo_icons[3])
+#endif
+#if BOARD_HAS_BUZZER
+APP(sound_app, demo_icons[1])
+APP(morse_app, morse_icon)
+#endif
+#if BOARD_HAS_GAMES
+APP(snake_app, snake_icon)
+APP(twenty48_app, twenty48_icon)
+#endif
+APP(mqtt_app, mqtt_icon)
+APP(clock_app, demo_icons[6])
+APP(timer_app, timer_icon)
+APP(stopwatch_app, stopwatch_icon)
+#if BOARD_HAS_SDCARD
+APP(files_app, files_icon)
+#endif
+APP(settings_app, demo_icons[4])
+APP(about_app, demo_icons[5])

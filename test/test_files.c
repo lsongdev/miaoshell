@@ -5,7 +5,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
-#include "services/file_browser.h"
+#include "apps/files/file_browser.h"
 
 int main(void)
 {

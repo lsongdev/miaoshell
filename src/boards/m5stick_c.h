@@ -1,0 +1,14 @@
+#pragma once
+#define BOARD_NAME "M5StickC"
+#define BOARD_BUTTON_COUNT 2
+#define DISPLAY_DESCRIPTION "ST7735S 160x80"
+#define CHIP_DESCRIPTION "ESP32"
+#define LCD_WIDTH 160
+#define LCD_HEIGHT 80
+#define BOARD_HAS_SDCARD 0
+#define BOARD_HAS_SENSORS 0
+#define BOARD_HAS_BUZZER 0
+#define BUTTON_NAV_PIN 39
+#define BUTTON_OK_PIN 37
+#define I2C_SDA 21
+#define I2C_SCL 22

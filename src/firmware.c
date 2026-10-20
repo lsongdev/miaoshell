@@ -1,5 +1,5 @@
 #include "firmware.h"
-#include "hal/display.h"
+#include "hal/display/display.h"
 #include "hal/hardware.h"
 #include "hal/spi_bus.h"
 #include "hal/sdcard.h"

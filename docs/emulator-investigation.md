@@ -15,10 +15,10 @@ GBA 不列入当前板卡的首期交付。现有配置是经典 ESP32，未声�
 | 项目 | 代码证据与影响 |
 | --- | --- |
 | 芯片配置 | `platformio.ini`：`esp32dev`、Arduino、espressif32@6.12.0，4 MB Flash 配置；真实模块型号、PSRAM 和物理容量尚待确认 |
-| 屏幕 | `include/BoardConfig.h`：ST7735，160×128；`src/hal/st7735.c`：SPI2、20 MHz |
+| 屏幕 | `src/boards/board.h`：ST7735，160×128；`src/hal/st7735.c`：SPI2、20 MHz |
 | SD 总线 | SCK=18、MOSI=23、SD_CS=22；当前 `miso_io_num=-1`，GPIO19 用作 TFT_RESET。SD 的真实 DO/MISO 接线不能从代码推断 |
 | 总线所有权 | `st7735_init()` 自行初始化 SPI bus，需抽到公共 HAL，避免 SD 再次初始化同一 host |
-| 显示内存 | `src/hal/display.c` 动态分配两个 160×128×2 缓冲，共 81,920 字节；其中一份要求 DMA 内存 |
+| 显示内存 | `src/hal/display/display.c` 动态分配两个 160×128×2 缓冲，共 81,920 字节；其中一份要求 DMA 内存 |
 | 输入限制 | `src/ui/input.c` 按住 B 时抑制其他键的事件；`shell.c` 长按 B 返回主页，不适合模拟器持续按住 B 和组合操作 |
 | 缺少按键 | 只有方向 + A/B；NES 缺 Start/Select，GBA 还缺 L/R |
 | 音频 | `src/hal/hardware.c` 用 LEDC 生成单频方波；没有 PCM 输出链路，不能直接播放模拟器混音 |
@@ -49,7 +49,7 @@ src/hal/sdcard.*             SDSPI + FATFS 挂载、卸载与错误转换
 src/services/rom_library.*   分页目录、类型/头部校验、ROM 元信息
 src/services/emulator.*      运行生命周期、暂停、停止、资源所有权
 src/emulators/nes/*          NES 核心平台适配；核心代码单独保存
-src/ui/apps/emulator_app.c   选游戏、加载进度、暂停菜单和错误页
+src/apps/nes/app.c   选游戏、加载进度、暂停菜单和错误页
 ```
 
 先实现 NES 所需的清晰 C 接口和显式 context；等第二个核心确有需求时再抽象公共 backend。文件读取、视频输出、按键状态、音频与时间由平台回调提供，模拟器核心不依赖 shell 或 tinymenu。

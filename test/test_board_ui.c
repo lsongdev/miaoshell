@@ -1,25 +1,64 @@
-/* Reuse the host services and compositor fixture, with a board-specific scenario. */
-#define main full_size_ui_scenario
-#include "test_ui.c"
-#undef main
+/* Real compositor with host services, using each board's actual configuration. */
+#include "host/ui_fixture.h"
+#include "hal/display/pixel_scale.h"
+
+/* The physical pixel expansion must match tinymenu's demo exactly, including
+   striped one-pixel details, vertical duplication, and partial source rows. */
+static void pixel_expansion(void) {
+    uint8_t bits[] = {0x55, 0xaa, 0x0f, 0xf0};
+    tm_fb fb = {.buf = bits, .w = 4, .h = 8};
+    uint16_t logical[32], expected[128], expanded[130];
+    tm_fb_expand16(&fb, 0, 8, 1, 0xef12, 0x3489, logical);
+    for (unsigned scale = 1; scale <= 2; scale++) {
+        for (int start = 0; start < 8; start++) {
+            int rows = 8 - start;
+            size_t length = 4 * rows * scale * scale;
+            tm_fb_expand16(&fb, start, rows, scale, 0xef12, 0x3489, expected);
+            expanded[0] = expanded[length + 1] = 0xdead;
+            pixel_scale_rgb565(logical + start * 4, 4, rows, scale, expanded + 1);
+            assert(!memcmp(expected, expanded + 1, length * sizeof(*expanded)));
+            assert(expanded[0] == 0xdead && expanded[length + 1] == 0xdead);
+        }
+    }
+}
 static void visible_content(void) {
     unsigned lit=0;
-    for (int y=UI_STATUS_H;y<LCD_HEIGHT;y++) for (int x=0;x<LCD_WIDTH;x++)
+    for (int y=0;y<LCD_HEIGHT;y++) for (int x=0;x<LCD_WIDTH;x++)
         if (panel[y*LCD_WIDTH+x]==__builtin_bswap16(COLOR_TEXT)) lit++;
     assert(lit>20);
 }
 int main(int argc,char **argv) {
     assert(argc==2); output_dir=argv[1];
+    pixel_expansion();
+#ifdef BOARD_FOLOTOY
+    assert(LCD_WIDTH == 120 && LCD_HEIGHT == 160 && DISPLAY_SCALE == 2);
+    assert(LCD_WIDTH * DISPLAY_SCALE == PANEL_WIDTH);
+    assert(LCD_HEIGHT * DISPLAY_SCALE == PANEL_HEIGHT);
+#endif
     service_wifi.policy.state=NET_ONLINE;
     assert(display_init()==ESP_OK);
     shell_splash(); snapshot("board-splash");
     shell_init(); settle(); visible_content(); snapshot("board-home");
+    static const app_t blank = {.title = "Blank", .draw = empty};
+    assert(shell_open_app(&blank)); settle();
+    for (size_t i = 0; i < sizeof(panel) / sizeof(panel[0]); i++)
+        assert(panel[i] == __builtin_bswap16(COLOR_BG));
+    shell_close_app(); settle();
     // The first Next selects MQTT on compact boards, Snake on Folotoy.
     key(KEY_DOWN,false); key(KEY_A,false); key(KEY_B,true);
     const app_t *pages[]={&wifi_app,&mqtt_app,&clock_app,&timer_app,&stopwatch_app,&settings_app};
     const char *names[]={"board-wifi","board-mqtt","board-clock","board-timer","board-stopwatch","board-settings"};
     for (unsigned i=0;i<sizeof(pages)/sizeof(pages[0]);i++) {
         shell_open_app(pages[i]); settle(); visible_content(); snapshot(names[i]);
+        if (pages[i] == &settings_app) {
+            /* The axis must join both end caps, on portrait and landscape panels. */
+            for (int item = 0; item < 11; item++) {
+                for (int y = 0; y < LCD_HEIGHT; y++)
+                    assert(panel[y * LCD_WIDTH + LCD_WIDTH - 2] == __builtin_bswap16(COLOR_TEXT));
+                if (item < 10) key(KEY_DOWN, false);
+            }
+            snapshot("board-settings-bottom");
+        }
         if (pages[i]==&timer_app) {
             key(KEY_UP,false); key(KEY_A,false); settle(); snapshot("board-duration");
             key(KEY_UP,false); key(KEY_A,false); settle();

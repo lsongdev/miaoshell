@@ -5,11 +5,12 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
-#include "ui/app.h"
+#include "apps/registry.h"
+#include "ui/shell.h"
 #include "ui/widgets.h"
 #include "hal/sdcard.h"
-#include "hal/display.h"
-#include "services/file_browser.h"
+#include "hal/display/display.h"
+#include "apps/files/file_browser.h"
 
 static bool mounted, mount_ok;
 static char labels[16][FILE_NAME_MAX + 4], notice[64];

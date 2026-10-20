@@ -8,7 +8,7 @@
 #include <Arduino.h>
 
 #include "firmware.h"
-#include "BoardConfig.h"
+#include "boards/board.h"
 
 namespace {
 constexpr unsigned long kSerialBaud = 115200;

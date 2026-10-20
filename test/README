@@ -1,3 +1,0 @@
-Host tests compile the same C Wi-Fi policy and input code used by the firmware.
-See README.md for build commands. No ESP32 or Arduino mock is required.
-Actual Wi-Fi driver, NVS, MQTT, and display behavior requires device validation.

@@ -4,26 +4,68 @@ PORT ?=
 BAUD ?= 115200
 CC ?= cc
 BUILD_DIR ?= .pio/host
-FIRMWARE_ENVS = xiaomiao folotoy matrixbit m5stick-c basic
+HOST_CFLAGS ?= -std=gnu11 -Wall -Wextra -Werror -fsanitize=address,undefined
+HOST_CPPFLAGS = -Itest/host -Iinclude -Isrc -I../tinybutton/src -I../tinymenu/src
+FIRMWARE_ENVS = xiaomiao folotoy matrixbit m5stick-c
 
 PORT_ARG = $(if $(strip $(PORT)),--upload-port "$(PORT)")
 MONITOR_PORT_ARG = $(if $(strip $(PORT)),--port "$(PORT)")
-TEST_SOURCES = test/test_logic.c src/services/countdown.c src/services/stopwatch.c src/services/wifi_policy.c src/services/morse.c src/games/snake.c src/games/twenty48.c src/ui/input.c src/ui/keyboard.c ../tinybutton/src/tinybutton.c
+TEST_SOURCES = \
+    test/test_logic.c \
+    src/apps/timer/countdown.c \
+    src/apps/stopwatch/stopwatch.c \
+    src/services/wifi_policy.c \
+    src/apps/morse/morse.c \
+    src/apps/snake/snake.c \
+    src/apps/2048/twenty48.c \
+    src/ui/input.c \
+    src/ui/keyboard.c \
+    ../tinybutton/src/tinybutton.c
 
 MENU_SOURCES = $(shell find ../tinymenu/src -name '*.c')
-UI_TEST_SOURCES = src/ui/keyboard.c test/test_ui.c src/ui/shell.c src/ui/widgets.c src/hal/display.c src/ui/appearance.c src/ui/apps/settings_app.c src/ui/apps/wifi_app.c src/ui/apps/mqtt_app.c src/ui/apps/clock_app.c src/ui/apps/timer_app.c src/ui/apps/stopwatch_app.c src/services/stopwatch.c src/services/countdown.c src/services/wifi_policy.c $(MENU_SOURCES)
-NES_SOURCES = $(wildcard lib/nofrendo/src/nes/*.c) $(wildcard lib/nofrendo/src/mappers/*.c) src/emulators/nes_image.c src/emulators/nes_rom.c src/emulators/nes_player.c
+UI_SOURCES = \
+    src/ui/keyboard.c \
+    src/ui/shell.c \
+    src/ui/widgets.c \
+    src/hal/display/display.c \
+    src/ui/appearance.c \
+    src/apps/registry.c \
+    src/apps/settings/app.c \
+    src/apps/wifi/app.c \
+    src/apps/mqtt/app.c \
+    src/apps/clock/app.c \
+    src/apps/timer/app.c \
+    src/apps/stopwatch/app.c \
+    src/apps/stopwatch/stopwatch.c \
+    src/apps/timer/countdown.c \
+    src/services/wifi_policy.c \
+    $(MENU_SOURCES)
+NES_SOURCES = \
+    $(wildcard lib/nofrendo/src/nes/*.c) \
+    $(wildcard lib/nofrendo/src/mappers/*.c) \
+    src/apps/nes/nes_image.c \
+    src/apps/nes/nes_rom.c \
+    src/apps/nes/nes_player.c
+GAME_UI_SOURCES = \
+    test/test_game_layout.c \
+    src/apps/snake/app.c \
+    src/apps/2048/app.c \
+    src/apps/shared/game_feedback.c \
+    src/apps/snake/snake.c \
+    src/apps/2048/twenty48.c
 NES_TEST_FLAGS = -std=gnu11 -Wall -Wextra -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -Wno-format -Wno-sign-compare -fsanitize=address,undefined -Ilib/nofrendo/src -Isrc
 
-.PHONY: all build build-all test-boards flash monitor flash-monitor test test-nes clean help
+.PHONY: all check build build-all test-boards flash monitor flash-monitor test test-nes clean help
 .DEFAULT_GOAL := help
 
 all: test build ## Run host tests, then build the firmware
 
+check: test test-boards test-nes ## Run all host regressions, including retained NES code
+
 build: ## Build the firmware
 	$(PIO) run -e "$(ENV)"
 
-build-all: ## Build all tinymenu example hardware targets
+build-all: ## Build all supported hardware targets
 	$(PIO) run $(foreach env,$(FIRMWARE_ENVS),-e $(env))
 
 flash: ## Build and upload the firmware (PORT=/dev/cu.xxx optional)
@@ -36,24 +78,30 @@ flash-monitor: flash monitor ## Upload, then open the serial monitor
 
 test: ## Run host logic and UI rendering tests
 	@mkdir -p "$(BUILD_DIR)"
-	$(CC) -I../tinybutton/src -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined $(TEST_SOURCES) -lm -o "$(BUILD_DIR)/logic-tests"
+	$(CC) -Isrc -I../tinybutton/src -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined $(TEST_SOURCES) -lm -o "$(BUILD_DIR)/logic-tests"
 	"$(BUILD_DIR)/logic-tests"
-	$(CC) -std=gnu11 -Wall -Wextra -Werror -Wno-unused-parameter -fsanitize=address,undefined -Itest/host -Iinclude -Isrc -I../tinybutton/src -I../tinymenu/src $(UI_TEST_SOURCES) -lm -o "$(BUILD_DIR)/ui-tests"
+	$(CC) $(HOST_CFLAGS) $(HOST_CPPFLAGS) -Wno-unused-parameter test/test_ui.c $(UI_SOURCES) -lm -o "$(BUILD_DIR)/ui-tests"
 	"$(BUILD_DIR)/ui-tests" "$(BUILD_DIR)"
-	$(CC) -std=gnu11 -Wall -Wextra -Werror -fsanitize=address,undefined -Itest/host -Isrc -Iinclude -I../tinybutton/src -I../tinymenu/src test/test_wifi_ui.c src/ui/apps/wifi_app.c src/services/wifi_policy.c -o "$(BUILD_DIR)/wifi-ui-tests"
+	$(CC) $(HOST_CFLAGS) $(HOST_CPPFLAGS) -Wno-unused-parameter $(UI_SOURCES) test/test_navigation.c -lm -o "$(BUILD_DIR)/navigation-tests"
+	"$(BUILD_DIR)/navigation-tests" "$(BUILD_DIR)"
+	$(CC) $(HOST_CFLAGS) $(HOST_CPPFLAGS) test/test_wifi_ui.c src/apps/wifi/app.c src/services/wifi_policy.c -o "$(BUILD_DIR)/wifi-ui-tests"
 	"$(BUILD_DIR)/wifi-ui-tests"
-	$(CC) -std=gnu11 -Wall -Wextra -Werror -Wno-unused-parameter -fsanitize=address,undefined -Itest/host -Isrc -Iinclude -I../tinybutton/src -I../tinymenu/src test/test_sensors.c src/ui/apps/sensor_apps.c $(MENU_SOURCES) -lm -o "$(BUILD_DIR)/sensor-tests"
+	$(CC) $(HOST_CFLAGS) $(HOST_CPPFLAGS) -Wno-unused-parameter test/test_sensors.c src/apps/shared/sensor_view.c src/apps/light/app.c src/apps/temperature/app.c $(MENU_SOURCES) -lm -o "$(BUILD_DIR)/sensor-tests"
 	"$(BUILD_DIR)/sensor-tests" "$(BUILD_DIR)"
-	$(CC) -std=gnu11 -Wall -Wextra -Werror -fsanitize=address,undefined -Isrc test/test_files.c src/services/file_browser.c -o "$(BUILD_DIR)/file-tests"
+	$(CC) -std=gnu11 -Wall -Wextra -Werror -fsanitize=address,undefined -Isrc test/test_files.c src/apps/files/file_browser.c -o "$(BUILD_DIR)/file-tests"
 	"$(BUILD_DIR)/file-tests"
-	$(CC) -std=gnu11 -Wall -Wextra -Werror -Itest/host -Iinclude -Isrc -I../tinybutton/src -I../tinymenu/src -fsanitize=address,undefined -DSDCARD_ROOT='"$(BUILD_DIR)/files-ui-card"' test/test_files_ui.c src/ui/apps/files_app.c src/services/file_browser.c -o "$(BUILD_DIR)/files-ui-tests"
+	$(CC) $(HOST_CFLAGS) $(HOST_CPPFLAGS) -DSDCARD_ROOT='"$(BUILD_DIR)/files-ui-card"' test/test_files_ui.c src/apps/files/app.c src/apps/files/file_browser.c -o "$(BUILD_DIR)/files-ui-tests"
 	"$(BUILD_DIR)/files-ui-tests"
+	$(CC) $(HOST_CFLAGS) $(HOST_CPPFLAGS) $(GAME_UI_SOURCES) -o "$(BUILD_DIR)/game-layout-tests"
+	"$(BUILD_DIR)/game-layout-tests"
+	$(CC) $(HOST_CFLAGS) $(HOST_CPPFLAGS) -DBOARD_FOLOTOY=1 $(GAME_UI_SOURCES) -o "$(BUILD_DIR)/folotoy-game-layout-tests"
+	"$(BUILD_DIR)/folotoy-game-layout-tests"
 
 test-nes: ## Check retained NES code separately (not included in firmware)
 	@mkdir -p "$(BUILD_DIR)"
 	$(CC) $(NES_TEST_FLAGS) -include test/nes_alloc.h test/test_nes.c $(NES_SOURCES) -lm -o "$(BUILD_DIR)/nes-tests"
 	UBSAN_OPTIONS=halt_on_error=1 "$(BUILD_DIR)/nes-tests"
-	$(CC) $(NES_TEST_FLAGS) -Itest/host -Iinclude -I../tinybutton/src -I../tinymenu/src -DSDCARD_ROOT='"$(BUILD_DIR)/sdcard-test"' test/test_emulator_ui.c src/ui/apps/files_app.c src/ui/apps/emulator_app.c src/services/file_browser.c $(NES_SOURCES) -lm -o "$(BUILD_DIR)/emulator-ui-tests"
+	$(CC) $(NES_TEST_FLAGS) -Itest/host -Iinclude -I../tinybutton/src -I../tinymenu/src -DSDCARD_ROOT='"$(BUILD_DIR)/sdcard-test"' test/test_emulator_ui.c src/apps/files/app.c src/apps/nes/app.c src/apps/files/file_browser.c $(NES_SOURCES) -lm -o "$(BUILD_DIR)/emulator-ui-tests"
 	UBSAN_OPTIONS=halt_on_error=1 "$(BUILD_DIR)/emulator-ui-tests"
 
 clean: ## Remove build output
@@ -65,10 +113,10 @@ help: ## List targets
 
 test-boards: ## Test limited-button input and render every board UI on host
 	@mkdir -p "$(BUILD_DIR)"
-	@set -e; for board in FOLOTOY MATRIXBIT M5STICKC SSD1306; do \
+	@set -e; for board in FOLOTOY MATRIXBIT M5STICKC; do \
 	    mkdir -p "$(BUILD_DIR)/$$board"; \
 	    $(CC) -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -DBOARD_$$board=1 -Iinclude -Isrc -I../tinybutton/src test/test_limited_input.c src/ui/limited_input.c ../tinybutton/src/tinybutton.c -o "$(BUILD_DIR)/$$board/input-tests"; \
 	    "$(BUILD_DIR)/$$board/input-tests"; \
-	    $(CC) -std=gnu11 -Wall -Wextra -Werror -Wno-unused-parameter -fsanitize=address,undefined -DBOARD_$$board=1 -Itest/host -Iinclude -Isrc -I../tinybutton/src -I../tinymenu/src $(filter-out test/test_ui.c,$(UI_TEST_SOURCES)) test/test_board_ui.c -lm -o "$(BUILD_DIR)/$$board/ui-tests"; \
+	    $(CC) $(HOST_CFLAGS) $(HOST_CPPFLAGS) -Wno-unused-parameter -DBOARD_$$board=1 $(UI_SOURCES) test/test_board_ui.c -lm -o "$(BUILD_DIR)/$$board/ui-tests"; \
 	    "$(BUILD_DIR)/$$board/ui-tests" "$(BUILD_DIR)/$$board"; \
 	done

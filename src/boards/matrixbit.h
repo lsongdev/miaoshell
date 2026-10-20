@@ -1,0 +1,15 @@
+#pragma once
+#define BOARD_NAME "Matrix:bit"
+#define BOARD_BUTTON_COUNT 2
+#define DISPLAY_DESCRIPTION "SSD1306 128x64"
+#define CHIP_DESCRIPTION "ESP32"
+#define LCD_WIDTH 128
+#define LCD_HEIGHT 64
+#define BOARD_HAS_SDCARD 0
+#define BOARD_HAS_SENSORS 0
+#define BOARD_HAS_BUZZER 0
+#define OLED_ADDRESS 0x3c
+#define BUTTON_NAV_PIN 0
+#define BUTTON_OK_PIN 2
+#define I2C_SDA 23
+#define I2C_SCL 22

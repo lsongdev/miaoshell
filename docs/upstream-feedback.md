@@ -64,3 +64,22 @@
 - 源码证据：`src/pages/tm_tile.c:tm_tile_page_react()` 中 DOWN 与 PREV / LEFT 一组，UP 与 NEXT / RIGHT 一组；`src/pages/tm_list.c:tm_list_page_react()` 中 UP 对应上一项，DOWN 对应下一项。上游少键示例已使用 PREV / NEXT，说明库提供了对应抽象。
 - 本项目处理：少键设备的主页显式将 UP / DOWN 转为 PREV / NEXT；应用内的列表、数值编辑和键盘保留各自方向语义。为双键键盘提供线性遍历，为计时器使用无需左右选位的 value popup。板卡 ADC、GPIO 和面板时序仍由本项目 HAL 负责。
 - 上游建议：在输入接入文档中明确区分“物理方向”和“上一项／下一项”，附少键硬件跨 Tile / Grid / List 布局的推荐映射；无需改变现有 API。
+
+## 接入记录：FoloToy 的像素清晰度与整数缩放
+
+- **类型：本项目集成缺陷及接入经验，上游实现正确。** 日期：2026-10-20，tinymenu `fbf8a9b`。
+- 触发条件：本项目把 160 像素宽的界面按 3:2 放大到 240 像素；用户实机反馈文字和图标发虚，而同一设备上的 tinymenu demo 清晰。
+- 源码证据：上游 `examples/folotoy/src/board.h` 使用 `UI_SCALE=2`；`src/main.cpp:flush()` 调用 `tm_fb_expand16()`。`src/gfx/tm_fb.h` 已明确说明每个源像素展开为 `scale × scale` 像素块，`tm_fb.c` 实际逐行复制。最小对比：旧映射 `source_x=x*2/3` 的前六个源索引为 `0,0,1,2,2,3`，相邻一像素笔画会交替变成两列／一列；整数 2 倍则始终占两列。
+- 本项目处理：使用 120×160 逻辑界面和整数 2 倍展开，铺满 240×320；为较窄的逻辑宽度调整键盘、数字字号与游戏布局。主机回归把本项目的 RGB565 展开结果与真实 `tm_fb_expand16()` 逐像素比较，覆盖整块和部分行。
+- 上游建议：现有 API 和像素块说明已满足需求，无需修改实现；跨板卡移植文档可引用这段说明，提示优先选择可整除面板尺寸的逻辑分辨率。本轮未修改上游仓库。
+
+## TM-008：竖线按画布宽度裁剪，竖屏列表滚动条轨道中断
+
+- **类型：已确认的上游绘制缺陷，现已修复并合并。** 日期：2026-10-20，修复前 tinymenu `fbf8a9b`。
+- 触发条件：FoloToy 使用 120×160 逻辑分辨率，进入 Settings 等原生列表；画布高度大于宽度。
+- 源码证据：`src/pages/tm_list.c:tm_list_page_scroll_bar_ctrl()` 请求绘制贯穿画布高度的竖轴；`src/gfx/tm_draw.c:tm_canvas_draw_line_v()` 却以 `canvas->w` 限制 `y_start`、`y_end`，而非画布高度。设置页自身已使用完整 `LCD_HEIGHT`，不是本地预留状态栏空间或面板缩放造成的。
+- 渲染复现：读取 `make test-boards` 生成的 `.pio/host/FOLOTOY/board-settings.ppm`，轨道中心列 x=118 的前景像素区间为 y=0..120 和 y=159；y=121..158 共 38 行缺失，末行的横向端帽仍存在。2 倍展开后竖轴与底端横线之间有 76 个物理像素的断口。
+- 本项目处理：用户确认修复后，直接修正相邻 tinymenu 的实线／虚线竖向裁剪：按高度裁剪，保留最后一个像素，处理反向端点和完全越界的线段；未在 Settings 单独补线。新增上游单元测试覆盖竖屏、横屏、单像素画布、偏移、反向和越界，另在本项目逐行检查设置列表从第一项到最后一项的轨道连续性。
+- 上游修复：用户要求的 [tinymenu PR #1](https://github.com/lsongdev/tinymenu/pull/1) 已合并。修复提交为 `aa4f8b5b01e9ce9f9da4217b200f3ad9e6a8b044`，master 合并提交为 `ac85daa7b882fdaad4d6e39b3c1bf25090216b45`。本地相邻仓库已快进到 master；本项目 CI 固定到合并提交并运行上游单元测试。
+- 验证：上游 `make -C test check` 通过，原有六种屏幕快照保持一致；本项目 `make check` 与四板卡构建通过。FoloToy 设置页轨道中心列 x=118 的 y=0..159 全部连续；已刷入并输出 `Ready`，16 KiB `cardid` 与初始备份一致。
+- 上游建议：按画布高度及端点语义裁剪 Y 坐标；同时审查 `tm_canvas_draw_dashed_line_v()` 的同类宽高使用。增加高大于宽的画布、边界端点和非零画布偏移测试，并对竖屏列表进行逐像素回归。

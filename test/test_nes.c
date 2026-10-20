@@ -7,8 +7,8 @@
 #include <unistd.h>
 #include <stdlib.h>
 #include <string.h>
-#include "emulators/nes_image.h"
-#include "emulators/nes_player.h"
+#include "apps/nes/nes_image.h"
+#include "apps/nes/nes_player.h"
 #include <nes/nes.h>
 
 static int allocations_left = -1;

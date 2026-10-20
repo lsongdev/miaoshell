@@ -1,5 +1,5 @@
 #pragma once
-#include "../ui/input.h"
+#include "ui/key.h"
 #include "esp_err.h"
 #include <time.h>
 
@@ -22,8 +22,6 @@ sensor_reading_t sensor_read(bool thermistor);
 void clock_update(bool online);
 /* Reads local time (UTC+8); returns false until a valid time is available. */
 bool clock_read(struct tm *out);
-/* Writes "HH:MM"; returns false until the time has been synced. */
-bool clock_text(char out[6]);
 
 #ifdef __cplusplus
 }

@@ -21,7 +21,7 @@ jobs:
         with:
           python-version: '3.9'
       - name: Install PlatformIO Core
-        run: pip install --upgrade platformio
+        run: pip install --upgrade platformio intelhex
 
       - name: Check out sibling UI libraries
         env:
@@ -29,7 +29,7 @@ jobs:
         run: |
           AUTH_HEADER="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
           git -c http.extraheader="$AUTH_HEADER" clone https://github.com/lsongdev/tinymenu.git ../tinymenu
-          git -C ../tinymenu checkout fbf8a9bd753cb9b09af1e2aa89fcbceb92cc227c
+          git -C ../tinymenu checkout ac85daa7b882fdaad4d6e39b3c1bf25090216b45
           git clone https://github.com/lsongdev/tinybutton.git ../tinybutton
           git -C ../tinybutton checkout e733115232fa535daed50a9b701b01c90ed1690b
 
@@ -37,49 +37,25 @@ jobs:
         run: make build-all
 
       - name: Check logic and UI rendering
-        run: make test test-boards
-
-      - name: Locate and rename firmware binary
-        id: firmware
         run: |
-          DATE=$(date +'%Y%m%d')
-          PROJECT_NAME=${GITHUB_REPOSITORY##*/}
-          FIRMWARE_PATH=.pio/build/xiaomiao/firmware.bin
-          echo "DATE=$DATE" >> $GITHUB_ENV
-          echo "PROJECT_NAME=$PROJECT_NAME" >> $GITHUB_ENV
-          echo "FIRMWARE_PATH=$FIRMWARE_PATH" >> $GITHUB_ENV
-        shell: bash
+          make -C ../tinymenu/test unit
+          ../tinymenu/test/unit
+          make check
 
-      - name: Create Release
-        id: create_release
-        uses: actions/create-release@v1
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          MY_PAT: ${{ secrets.MY_PAT }}
-        with:
-          tag_name: nightly-tag-${{ env.DATE }}
-          release_name: Release-${{ env.DATE }}
-          draft: false
-          prerelease: false
-
-      - name: Upload Release Asset
-        uses: actions/upload-release-asset@v1
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          MY_PAT: ${{ secrets.MY_PAT }}
-        with:
-          tag_name: nightly-tag-${{ env.DATE }}
-          upload_url: ${{ steps.create_release.outputs.upload_url }}
-          asset_path: ${{ env.FIRMWARE_PATH }}
-          asset_name: ${{ env.PROJECT_NAME }}-${{ env.DATE }}.bin
-          asset_content_type: application/octet-stream
-
-      - name: Upload additional board firmware
+      - name: Publish board firmware
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
         run: |
-          for TARGET in folotoy matrixbit m5stick-c basic; do
-            ASSET="${PROJECT_NAME}-${TARGET}-${DATE}.bin"
-            cp ".pio/build/$TARGET/firmware.bin" "$ASSET"
-            gh release upload "nightly-tag-${DATE}" "$ASSET"
+          set -euo pipefail
+          DATE=$(date -u +'%Y%m%d')
+          TAG="nightly-${DATE}-${GITHUB_SHA:0:7}"
+          PROJECT_NAME=${GITHUB_REPOSITORY##*/}
+          mkdir -p .pio/release
+          for TARGET in xiaomiao folotoy matrixbit m5stick-c; do
+            cp ".pio/build/$TARGET/firmware.bin" ".pio/release/${PROJECT_NAME}-${TARGET}-${DATE}.bin"
           done
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --target "$GITHUB_SHA" --title "MiaoShell ${DATE} (${GITHUB_SHA:0:7})" --generate-notes
+          fi
+          gh release upload "$TAG" .pio/release/*.bin --clobber

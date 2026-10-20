@@ -3,7 +3,8 @@
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
-#include "ui/app.h"
+#include "apps/registry.h"
+#include "ui/shell.h"
 #include "ui/appearance.h"
 #include "ui/widgets.h"
 #include "ui/theme.h"
@@ -24,9 +25,9 @@ static void flush(const tm_fb *fb,int16_t first,int16_t end,void *user) { (void)
 void ui_context_init(tm_ui *ui,uint8_t *buffer,int height) {
     context=ui; tm_ui_init(ui,buffer,LCD_WIDTH,height,flush,NULL);
 }
-void ui_bitmap(const tm_fb *fb,int y) { assert(fb==&context->fb && y==UI_STATUS_H); error_menu=false; }
+void ui_bitmap(const tm_fb *fb,int y) { assert(fb==&context->fb && y==0); error_menu=false; }
 void ui_menu(int y,int height,int count,int selected,tm_option *options) {
-    assert(y==UI_LIST_Y && height==112 && count==2 && selected==0);
+    assert(y==UI_LIST_Y && height==LCD_HEIGHT && count==2 && selected==0);
     assert(strstr(options[0].text,"unavailable") && !strcmp(options[1].text,"Sensor out of range"));
     error_menu=true;
 }
@@ -79,6 +80,11 @@ int main(int argc,char **argv) {
     reading.celsius=20.1f; now+=250; thermometer_app.tick(now); settle(&thermometer_app);
     assert(!error_menu && latest()==201 && wave()->idx_head==0 && wave()->idx_tail==1);
     revision++; thermometer_app.draw(); assert(applied==1);
+    /* Sensor apps share storage but restore their own sensor when resumed. */
+    light_app.resume();
+    assert(!requested_temperature && latest()==reading.level && wave()->decimals==TM_DECIMALS_0);
+    thermometer_app.resume();
+    assert(requested_temperature && latest()==201 && wave()->idx_tail==1);
     /* Sensor polling remains correct across the millisecond rollover. */
     now=UINT32_MAX-100; light_app.enter(); previous_reads=reads;
     now+=249; light_app.tick(now); assert(reads==previous_reads);

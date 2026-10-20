@@ -2,9 +2,12 @@
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
-#include "ui/app.h"
+#include "apps/registry.h"
+#include "ui/shell.h"
+#include "ui/network.h"
 #include "ui/widgets.h"
-#include "hal/display.h"
+#include "boards/board.h"
+#include "hal/display/display.h"
 
 static wifi_snapshot_t wifi;
 static int scans, joins, forgets, count, selected;
@@ -24,7 +27,7 @@ void shell_edit(const char *title, const char *initial, size_t limit, shell_edit
 }
 int ui_menu_move(int index, int total, int delta) { return (index+total+delta)%total; }
 void ui_menu(int y, int height, int total, int selection, tm_option *options) {
-    assert(y==16 && height==112 && total<=29);
+    assert(y==0 && height==LCD_HEIGHT && total<=29);
     count=total; selected=selection;
     for (int i=0;i<total;i++) {
         snprintf(labels[i],sizeof(labels[i]),"%s",options[i].text);

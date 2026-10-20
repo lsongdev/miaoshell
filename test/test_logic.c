@@ -1,15 +1,15 @@
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
-#include "../src/services/wifi_policy.h"
-#include "../src/ui/input.h"
-#include "../src/ui/keyboard.h"
-#include "../src/hal/sensor_math.h"
-#include "../src/services/morse.h"
-#include "../src/services/countdown.h"
-#include "../src/services/stopwatch.h"
-#include "../src/games/snake.h"
-#include "../src/games/twenty48.h"
+#include "services/wifi_policy.h"
+#include "ui/input.h"
+#include "ui/keyboard.h"
+#include "hal/sensor_math.h"
+#include "apps/morse/morse.h"
+#include "apps/timer/countdown.h"
+#include "apps/stopwatch/stopwatch.h"
+#include "apps/snake/snake.h"
+#include "apps/2048/twenty48.h"
 static void connect(wifi_policy_t *p, uint32_t now) {
     wifi_policy_join(p,now);
     assert(wifi_policy_actions(p)==NET_ACT_CONNECT);
@@ -438,6 +438,15 @@ static void keyboard_rules(void) {
     keyboard_begin(&k,"",128); keyboard_input(&k,KEY_UP);
     keyboard_input(&k,KEY_RIGHT); keyboard_input(&k,KEY_RIGHT);
     keyboard_input(&k,KEY_A); assert(!strcmp(k.text," "));
+    keyboard_begin(&k, "", 128);
+    for (int i = 0; i < 45; i++) {
+        assert(k.row * 10 + k.column == i);
+        keyboard_step(&k, true);
+    }
+    assert(k.row == 0 && k.column == 0);
+    keyboard_step(&k, false);
+    assert(k.row == 4 && k.column == 4);
+    assert(keyboard_input(&k, KEY_A) == ACCEPTED);
 }
 int main(void) {
     credentials(); scan_results(); scan_connection_race(); pause_and_switch(); retry_and_auth();
