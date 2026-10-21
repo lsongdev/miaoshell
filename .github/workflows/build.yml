@@ -36,6 +36,9 @@ jobs:
       - name: Build PlatformIO Project
         run: make build-all
 
+      - name: Install host JSON dependency
+        run: sudo apt-get update && sudo apt-get install -y libcjson-dev
+
       - name: Check logic and UI rendering
         run: |
           make -C ../tinymenu/test unit

@@ -46,10 +46,21 @@ int main(int argc,char **argv) {
     shell_close_app(); settle();
     // The first Next selects MQTT on compact boards, Snake on Folotoy.
     key(KEY_DOWN,false); key(KEY_A,false); key(KEY_B,true);
-    const app_t *pages[]={&wifi_app,&mqtt_app,&clock_app,&timer_app,&stopwatch_app,&settings_app};
-    const char *names[]={"board-wifi","board-mqtt","board-clock","board-timer","board-stopwatch","board-settings"};
+    const app_t *pages[]={&wifi_app,&mqtt_app,&clock_app,&timer_app,&stopwatch_app,&kimi_app,&codex_app,&settings_app};
+    const char *names[]={"board-wifi","board-mqtt","board-clock","board-timer","board-stopwatch","board-kimi","board-codex","board-settings"};
     for (unsigned i=0;i<sizeof(pages)/sizeof(pages[0]);i++) {
-        shell_open_app(pages[i]); settle(); visible_content(); snapshot(names[i]);
+        shell_open_app(pages[i]);
+        if (pages[i] == &codex_app) {
+            service_codex=(codex_snapshot_t){.has_data=true,.note="Updated",.usage={
+                .plan="plus",.credits="12.50",.credits_valid=true,
+                .primary={.valid=true,.used_percent=37,.period_seconds=18000},
+                .secondary={.valid=true,.used_percent=82,.period_seconds=604800}}};
+            key(KEY_DOWN,false); key(KEY_DOWN,false);
+        }
+        settle(); visible_content(); snapshot(names[i]);
+        if (pages[i] == &codex_app) {
+            key(KEY_A,false); snapshot("board-codex-detail"); key(KEY_B,false);
+        }
         if (pages[i] == &settings_app) {
             /* The axis must join both end caps, on portrait and landscape panels. */
             for (int item = 0; item < 11; item++) {

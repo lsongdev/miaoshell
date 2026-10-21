@@ -21,7 +21,8 @@ void shell_home(void);
 void shell_notify(const char *message);
 typedef void (*shell_edit_done_t)(const char *value);
 /* The value is valid only during the callback; copy it if needed afterwards.
-   Navigation cancels editing. Completion may open a new editor or app. */
+   Navigation cancels editing. Completion may open a new editor or app.
+   The editor supports up to 2048 bytes; smaller field limits are preserved. */
 void shell_edit(const char *title, const char *initial, size_t limit,
                 shell_edit_done_t done);
 

@@ -4,6 +4,8 @@
 #include <stdio.h>
 #include <string.h>
 #include "apps/registry.h"
+#include "apps/kimi/client.h"
+#include "apps/codex/client.h"
 #include "ui/shell.h"
 #include "ui/network.h"
 #include "ui/appearance.h"
@@ -69,6 +71,22 @@ bool mqtt_service_publish(const char *topic,const char *message) {
     assert(!strcmp(topic,"test") && !strcmp(message,"hello")); mqtt_publishes++;
     snprintf(service_mqtt.note,sizeof(service_mqtt.note),"Publish acknowledged"); return true;
 }
+static kimi_snapshot_t service_kimi;
+static kimi_settings_t kimi_form;
+esp_err_t kimi_settings_load(kimi_settings_t *out) { *out=kimi_form; return ESP_OK; }
+bool kimi_settings_valid(const kimi_settings_t *s) { return s && strlen(s->token)<=KIMI_TOKEN_MAX; }
+esp_err_t kimi_settings_save(const kimi_settings_t *s) { kimi_form=*s; return ESP_OK; }
+void kimi_client_snapshot(kimi_snapshot_t *out) { *out=service_kimi; }
+void kimi_client_invalidate(void) { memset(&service_kimi,0,sizeof(service_kimi)); }
+bool kimi_client_refresh(const kimi_settings_t *s) { (void)s; service_kimi.busy=true; return true; }
+static codex_snapshot_t service_codex;
+static codex_settings_t codex_form;
+esp_err_t codex_settings_load(codex_settings_t *out) { *out=codex_form; return ESP_OK; }
+bool codex_settings_valid(const codex_settings_t *s) { return s && strlen(s->token)<=CODEX_TOKEN_MAX; }
+esp_err_t codex_settings_save(const codex_settings_t *s) { codex_form=*s; return ESP_OK; }
+void codex_client_snapshot(codex_snapshot_t *out) { *out=service_codex; }
+void codex_client_invalidate(void) { memset(&service_codex,0,sizeof(service_codex)); }
+bool codex_client_refresh(const codex_settings_t *s) { (void)s; service_codex.busy=true; return true; }
 static const char *output_dir;
 static esp_err_t panel_error;
 static unsigned panel_inits;

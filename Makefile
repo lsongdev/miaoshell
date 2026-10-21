@@ -5,7 +5,16 @@ BAUD ?= 115200
 CC ?= cc
 BUILD_DIR ?= .pio/host
 HOST_CFLAGS ?= -std=gnu11 -Wall -Wextra -Werror -fsanitize=address,undefined
-HOST_CPPFLAGS = -Itest/host -Iinclude -Isrc -I../tinybutton/src -I../tinymenu/src
+# Firmware uses ESP-IDF's cJSON; host regressions use the system cJSON package.
+ifeq ($(shell uname -s),Darwin)
+CJSON_PREFIX ?= $(shell brew --prefix cjson 2>/dev/null)
+CJSON_CFLAGS ?= -I$(CJSON_PREFIX)/include/cjson
+CJSON_LIBS ?= -L$(CJSON_PREFIX)/lib -lcjson
+else
+CJSON_CFLAGS ?= -I/usr/include/cjson
+CJSON_LIBS ?= -lcjson
+endif
+HOST_CPPFLAGS = $(CJSON_CFLAGS) -Itest/host -Iinclude -Isrc -I../tinybutton/src -I../tinymenu/src
 FIRMWARE_ENVS = xiaomiao folotoy matrixbit m5stick-c
 
 PORT_ARG = $(if $(strip $(PORT)),--upload-port "$(PORT)")
@@ -28,6 +37,11 @@ UI_SOURCES = \
     src/hal/display/display.c \
     src/ui/appearance.c \
     src/apps/registry.c \
+    src/apps/kimi/app.c \
+    src/apps/kimi/usage.c \
+    src/apps/codex/app.c \
+    src/apps/codex/usage.c \
+    src/apps/shared/usage_view.c \
     src/apps/settings/app.c \
     src/apps/wifi/app.c \
     src/apps/mqtt/app.c \
@@ -74,13 +88,13 @@ monitor: ## Open the serial monitor
 
 flash-monitor: flash monitor ## Upload, then open the serial monitor
 
-test: ## Run host logic and UI rendering tests
+test: test-kimi test-codex ## Run host logic and UI rendering tests
 	@mkdir -p "$(BUILD_DIR)"
 	$(CC) -Isrc -I../tinybutton/src -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined $(TEST_SOURCES) -lm -o "$(BUILD_DIR)/logic-tests"
 	"$(BUILD_DIR)/logic-tests"
-	$(CC) $(HOST_CFLAGS) $(HOST_CPPFLAGS) -Wno-unused-parameter test/test_ui.c $(UI_SOURCES) -lm -o "$(BUILD_DIR)/ui-tests"
+	$(CC) $(HOST_CFLAGS) $(HOST_CPPFLAGS) -Wno-unused-parameter test/test_ui.c $(UI_SOURCES) $(CJSON_LIBS) -lm -o "$(BUILD_DIR)/ui-tests"
 	"$(BUILD_DIR)/ui-tests" "$(BUILD_DIR)"
-	$(CC) $(HOST_CFLAGS) $(HOST_CPPFLAGS) -Wno-unused-parameter $(UI_SOURCES) test/test_navigation.c -lm -o "$(BUILD_DIR)/navigation-tests"
+	$(CC) $(HOST_CFLAGS) $(HOST_CPPFLAGS) -Wno-unused-parameter $(UI_SOURCES) test/test_navigation.c $(CJSON_LIBS) -lm -o "$(BUILD_DIR)/navigation-tests"
 	"$(BUILD_DIR)/navigation-tests" "$(BUILD_DIR)"
 	$(CC) $(HOST_CFLAGS) $(HOST_CPPFLAGS) test/test_wifi_ui.c src/apps/wifi/app.c src/services/wifi_policy.c -o "$(BUILD_DIR)/wifi-ui-tests"
 	"$(BUILD_DIR)/wifi-ui-tests"
@@ -115,6 +129,26 @@ test-boards: ## Test limited-button input and render every board UI on host
 	    mkdir -p "$(BUILD_DIR)/$$board"; \
 	    $(CC) -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -DBOARD_$$board=1 -Iinclude -Isrc -I../tinybutton/src test/test_limited_input.c src/ui/limited_input.c ../tinybutton/src/tinybutton.c -o "$(BUILD_DIR)/$$board/input-tests"; \
 	    "$(BUILD_DIR)/$$board/input-tests"; \
-	    $(CC) $(HOST_CFLAGS) $(HOST_CPPFLAGS) -Wno-unused-parameter -DBOARD_$$board=1 $(UI_SOURCES) test/test_board_ui.c -lm -o "$(BUILD_DIR)/$$board/ui-tests"; \
+	    $(CC) $(HOST_CFLAGS) $(HOST_CPPFLAGS) -Wno-unused-parameter -DBOARD_$$board=1 $(UI_SOURCES) test/test_board_ui.c $(CJSON_LIBS) -lm -o "$(BUILD_DIR)/$$board/ui-tests"; \
 	    "$(BUILD_DIR)/$$board/ui-tests" "$(BUILD_DIR)/$$board"; \
 	done
+
+.PHONY: test-kimi
+test-kimi: ## Test Kimi billing parsing and app interactions
+	@mkdir -p "$(BUILD_DIR)"
+	$(CC) $(HOST_CFLAGS) $(HOST_CPPFLAGS) test/test_kimi.c src/apps/kimi/usage.c src/apps/shared/usage_view.c $(CJSON_LIBS) -lm -o "$(BUILD_DIR)/kimi-tests"
+	"$(BUILD_DIR)/kimi-tests"
+	$(CC) $(HOST_CFLAGS) $(HOST_CPPFLAGS) test/test_kimi_ui.c src/apps/kimi/app.c src/apps/kimi/usage.c src/apps/shared/usage_view.c $(CJSON_LIBS) -lm -o "$(BUILD_DIR)/kimi-ui-tests"
+	"$(BUILD_DIR)/kimi-ui-tests"
+	$(CC) $(HOST_CFLAGS) -Itest/host/kimi $(HOST_CPPFLAGS) -DKIMI_INITIAL_TOKEN='""' test/test_kimi_client.c src/apps/kimi/client.c src/apps/shared/usage_http.c src/apps/kimi/usage.c src/apps/shared/usage_view.c $(CJSON_LIBS) -lm -o "$(BUILD_DIR)/kimi-client-tests"
+	"$(BUILD_DIR)/kimi-client-tests"
+
+.PHONY: test-codex
+test-codex: ## Test Codex quotas, credentials and native menus
+	@mkdir -p "$(BUILD_DIR)"
+	$(CC) $(HOST_CFLAGS) $(HOST_CPPFLAGS) test/test_codex.c src/apps/codex/usage.c $(CJSON_LIBS) -lm -o "$(BUILD_DIR)/codex-tests"
+	"$(BUILD_DIR)/codex-tests"
+	$(CC) $(HOST_CFLAGS) $(HOST_CPPFLAGS) test/test_codex_ui.c src/apps/codex/app.c src/apps/codex/usage.c src/apps/shared/usage_view.c $(CJSON_LIBS) -lm -o "$(BUILD_DIR)/codex-ui-tests"
+	"$(BUILD_DIR)/codex-ui-tests"
+	$(CC) $(HOST_CFLAGS) -Itest/host/kimi $(HOST_CPPFLAGS) -DCODEX_INITIAL_TOKEN='""' -DCODEX_INITIAL_ACCOUNT='""' test/test_codex_client.c src/apps/codex/client.c src/apps/shared/usage_http.c src/apps/codex/usage.c $(CJSON_LIBS) -lm -o "$(BUILD_DIR)/codex-client-tests"
+	"$(BUILD_DIR)/codex-client-tests"

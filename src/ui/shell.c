@@ -47,7 +47,7 @@ static struct {
 static struct {
     bool open;
     char title[28];
-    char text[129], draft[129];
+    char text[2049], draft[2049];
     tm_ui ui;
     tm_list_page base;
     tm_text_input_popup input;

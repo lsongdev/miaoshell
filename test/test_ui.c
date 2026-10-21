@@ -159,7 +159,9 @@ int main(int argc, char **argv) {
     now+=10000; frame(); assert(!memcmp(watch_panel,panel,sizeof(panel)) && timer_alerts==2);
     snapshot("stopwatch-reset");
     key(KEY_B,false); key(KEY_RIGHT,false); key(KEY_RIGHT,false);
-    key(KEY_A,false); /* Home -> Settings, after Files and before About */
+    key(KEY_RIGHT,false);
+    key(KEY_RIGHT,false);
+    key(KEY_A,false); /* Home -> Settings, after Kimi Code and before About */
     snapshot("appearance");
     key(KEY_A,false); /* First row: Animate off */
     assert(!appearance_params()->style.animate && stored_size && stored[0]==2);
@@ -226,6 +228,27 @@ int main(int argc, char **argv) {
     assert(!game_inputs && !game_leaves); /* Release event was drained. */
     pending=KEY_A; frame(); assert(game_inputs==1);
     shell_close_app(); assert(game_leaves==1);
+    shell_home();
+    /* Existing field limits still apply; long OAuth tokens must survive editing. */
+    static char long_token[2049];
+    memset(long_token, 'a', sizeof(long_token)-1);
+    shell_edit("Kimi token",long_token,sizeof(long_token)-1,NULL);
+    settle(); snapshot("kimi-token-editor"); key(KEY_B,false);
+    service_kimi=(kimi_snapshot_t){.has_data=true,.note="Updated",.usage={
+        .scope={.valid=true,.limit=100,.remaining=63,.used=37},
+        .window={.valid=true,.limit=20,.remaining=4,.used=16},
+        .total={.valid=true,.limit=1000,.remaining=450,.used=550}}};
+    assert(shell_open_app(&kimi_app)); settle(); snapshot("kimi-usage");
+    key(KEY_DOWN,false); key(KEY_A,false); /* Token -> Coding, then detail. */
+    snapshot("kimi-quota");
+    key(KEY_B,true);
+    service_codex=(codex_snapshot_t){.has_data=true,.note="Updated",.usage={
+        .plan="plus",.credits="12.50",.credits_valid=true,
+        .primary={.valid=true,.used_percent=37,.period_seconds=18000},
+        .secondary={.valid=true,.used_percent=82,.period_seconds=604800}}};
+    assert(shell_open_app(&codex_app)); settle();
+    key(KEY_DOWN,false); key(KEY_DOWN,false); snapshot("codex-usage"); key(KEY_A,false); /* Token -> Account -> Primary. */
+    snapshot("codex-window"); key(KEY_B,true);
     puts("Shell navigation, editing, appearance, persistence and rendering tests passed");
     return 0;
 }

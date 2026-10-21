@@ -19,6 +19,8 @@
 | 2048 | 方向键滑动、结束后 A 重开，离开后保留棋盘，最高分保存在 NVS |
 | Files | SDCard 分页文件管理，浏览文件夹与文件列表 |
 | MQTT | 编辑连接参数、连接 MQTT 3.1.1、QoS 1 发布 |
+| Kimi Code | Coding 配额、窗口限额、总配额、重置倒计时、用量进度及手动／30 秒自动刷新 |
+| Codex Usage | ChatGPT 登录账户的用量窗口、代码审查额度、重置倒计时、套餐和 Credits |
 | Clock | UTC+8 数字时钟、秒数、日期与星期；联网后自动校时，断网后继续计时 |
 | Timer | 1 秒–99 分 59 秒倒计时，开始／暂停／恢复／重置，后台继续计时，到时提示并鸣响 3 秒 |
 | Stopwatch | 独立正计时，显示时／分／秒及百分之一秒，开始／暂停／继续／重置，退出后继续计时，最长 99:59:59.99 |
@@ -77,6 +79,38 @@ Wi-Fi 由一个 FreeRTOS 任务独占管理，UI 只提交命令并读取加锁�
 
 设备取得 IP 后通过 NTP 校时，时区 UTC+8；同步前 Clock 显示同步状态，断网后继续计时。
 
+## Kimi Code 用量
+
+由原独立项目 [buddy-usage](https://github.com/lsongdev/buddy-usage) 的 `4c77a86b5a4194fc54a60a5345bcb8081d426167` 移入，适配本项目的 C 应用生命周期、tinymenu 列表和后台网络任务。所有板卡均提供 `Kimi Code`，位于 Settings 前。
+
+- `Coding`、`Window`、`Total` 显示已用比例，前两项同时显示距重置的时间。选择任一项进入明细，查看 Used / Remaining / Limit / Reset in 和进度条；绿／黄／红分别对应低于 50%、低于 80%、80% 及以上。尚无数据的配额显示 `--`，不作为零用量。
+- `Refresh` 手动刷新；明细页 A 也可刷新。进入应用时查询一次，应用打开期间默认每 30 秒刷新，可用 `Auto refresh` 暂停；开关保留至本次运行结束。离开应用或进入 Token 编辑器后暂停自动查询，已经开始的请求继续完成，返回时读取其结果。复用 Wi-Fi 配置和系统 NTP，不更改全局时区。
+- `Token` 使用现有文本编辑器，支持最多 2048 字节，输入不带 `Bearer ` 的访问令牌。菜单遮罩显示，编辑器按现有行为明文显示。保存到 NVS `kimi/token_c1`，保存失败保留原配置；保存空字符串清除令牌和缓存。修改 Token 后丢弃旧账户的在途结果。
+- 也可复制 `include/KimiConfig.example.h` 为被 Git 忽略的 `include/KimiConfig.h`，设置 `KIMI_INITIAL_TOKEN` 后重新编译。已保存的 NVS 配置优先，包含用户主动保存的空 Token。该配置和 NVS 均未加密；配置头中的凭据会进入本机构建的固件，勿公开该固件。
+
+查询沿用原 Kimi billing `GetUsages` POST 协议和 `FEATURE_CODING` scope，HTTPS 使用 SDK 根证书包校验，等待 NTP 后才能开始。最多一个后台请求，响应上限 12 KiB；Token 或账户凭据不会写入日志。认证失败在 Refresh 行提示更新 Token；网络或解析失败保留上次有效结果并以 `old` 标记。重置时间按 UTC／显式时区解析，避免受到 Shell 的 UTC+8 设置影响。缺失配额和字段异常不会伪造用量。
+
+Kimi Code 不再依赖原项目。主机测试覆盖解析、菜单、刷新节流、时间回绕、分块响应、凭据保存及在途结果隔离；实际接口访问、TLS 内存峰值和设备显示仍需实机验证。
+
+## Codex Usage
+
+`Codex Usage` 位于 Kimi Code 后、Settings 前，同样使用原生列表、配额明细和后台任务。显示主／次用量窗口、套餐和 Credits；代码审查窗口有数据时才显示。窗口名称直接采用接口返回的周期（例如 `Limit 5h`、`Limit 7d`），不按套餐猜测限额。进入窗口可查看已用／剩余百分比、周期和重置倒计时，进度条沿用 Kimi 的颜色规则。没有窗口时显示 `--`，不将缺失额度视为未使用。
+
+先使用 ChatGPT 登录 Codex，再运行：
+
+```sh
+python3 scripts/import_codex_auth.py
+make flash ENV=matrixbit PORT=/dev/cu.usbserialXXXX
+```
+
+导入脚本默认读取 `~/.codex/auth.json`，只将 access token 和 account ID 写入被 Git 忽略的 `include/CodexConfig.h`，文件权限为 0600，不导入 refresh token，也不输出凭据；可用 `--auth` 指定其他登录文件。也可以复制 `include/CodexConfig.example.h` 手动配置，或通过 App 的 `Token`、`Account ID` 菜单编辑。两项作为同一个 blob 保存于 NVS `codex/form_c1`，优先于编译时配置。保存空 Token 停止查询；更新任一凭据清除旧账户缓存并丢弃在途结果。
+
+刷新操作和 Kimi 一致：应用打开时每 30 秒自动刷新，可暂时关闭，也可选择 Refresh 或在明细页按 A 手动刷新。错误时保留上次数据并标记 `old`；401／403 提示更新凭据。本应用不续期令牌，过期后需要在电脑重新登录、重新导入并刷机，或在设备上替换 Token。编辑器明文显示，菜单遮罩 Token；NVS 和包含本机凭据的固件均未加密，请勿公开该固件。
+
+查询沿用 `../ai-usage/codex-usage.py` 的 ChatGPT `/backend-api/wham/usage` 接口及账户请求头；已用实际响应验证结构。它属于 ChatGPT 客户端接口，本次查阅的官方文档未提供该接口的公开稳定性保证，字段变化可能需要适配。实现支持 `rate_limit`／`rate_limits` 对象、可空窗口和 Credits，并忽略用户邮箱等无关元数据。官方说明要求以[用量面板](https://learn.chatgpt.com/docs/pricing#where-can-i-see-my-current-usage-limits)查看当前限额和重置时间。
+
+两应用仅共享 `apps/shared/usage_http.*` 的 HTTPS 传输和 `usage_view.*` 的倒计时显示；认证头、响应解析、配置和状态均归各自应用所有。
+
 ## SDCard 文件管理
 
 使用 FAT32 格式的 SD 卡。开机尝试挂载 SD，失败不会格式化卡，也不会阻止进入主页。
@@ -123,7 +157,7 @@ Folotoy 使用 120×160 逻辑界面，每个像素完整复制为 2×2 像素�
 
 双键设备：Matrix:bit A、M5StickC B 短按下一项，长按上一项并连发；另一键短按确认、长按返回，继续按住触发长返回。文本输入按上下在当前页字符间移动，长按返回进入底部操作；三键设备直接用方向键选键。串口 115200 接受 `u/d/l/r/e/b`（上下左右确认返回），`h` 触发长返回，所有目标均可用。
 
-小屏目标使用原生分辨率，无顶部状态栏，提供时钟和计时布局（键盘由 tinymenu 按屏幕高度只显示选中行附近）；双键倒计时使用上下调整秒数的弹窗。共同应用为 Wi-Fi、MQTT、Clock、Timer、Stopwatch、Settings 和 About。小屏暂不显示依赖四方向和大画面的 Snake／2048；Folotoy 保留这两个应用。其他板卡未接入小喵专用的光照、NTC、蜂鸣器及 SD，因此隐藏对应应用并停用这些引脚，倒计时完成保留视觉提示。M5StickC 的 IMU、音频和电池读数未接入。
+小屏目标使用原生分辨率，无顶部状态栏，提供时钟和计时布局（键盘由 tinymenu 按屏幕高度只显示选中行附近）；双键倒计时使用上下调整秒数的弹窗。共同应用为 Wi-Fi、MQTT、Kimi Code、Codex Usage、Clock、Timer、Stopwatch、Settings 和 About。小屏暂不显示依赖四方向和大画面的 Snake／2048；Folotoy 保留这两个应用。其他板卡未接入小喵专用的光照、NTC、蜂鸣器及 SD，因此隐藏对应应用并停用这些引脚，倒计时完成保留视觉提示。M5StickC 的 IMU、音频和电池读数未接入。
 
 ```sh
 make build ENV=folotoy
@@ -190,6 +224,8 @@ test/host/                  SDK 替身和共享 UI 测试夹具
 scripts/                    构建版本、编译选项与图标生成
 docs/                       架构、调查记录和上游反馈
 ```
+
+主机回归使用系统 cJSON（固件直接使用 ESP-IDF 自带版本）：macOS 执行 `brew install cjson`；Debian / Ubuntu 执行 `sudo apt-get install libcjson-dev`。其他安装路径可通过 `CJSON_CFLAGS`、`CJSON_LIBS` 指定。
 
 ```sh
 make check
