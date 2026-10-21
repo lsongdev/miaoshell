@@ -21,6 +21,10 @@
 #define BOARD_LIMITED_INPUT (BOARD_BUTTON_COUNT < 6)
 #define BOARD_HAS_GAMES (!LCD_HEIGHT_COMPACT && !BOARD_TWO_BUTTONS)
 
+/* XiaoMiao's backlight is not wired to a GPIO. */
+#ifndef BOARD_HAS_BRIGHTNESS
+#define BOARD_HAS_BRIGHTNESS 0
+#endif
 #ifndef DISPLAY_SAFE_INSET
 #define DISPLAY_SAFE_INSET 0
 #endif

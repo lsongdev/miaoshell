@@ -43,6 +43,8 @@ Light 和 Temp 使用 tinymenu 原生 wave 页面，每 250 ms 采样一次。�
 
 进入 `Settings` 后，选项与 tinymenu XiaoMiao demo 的 Style 页面一致：
 
+- `Brightness`（10–100%，10% 步进）：调节时即时预览，确认保存，返回恢复原亮度；保存在 NVS `appearance/brightness`。仅在支持的板卡显示：FoloToy 使用 GPIO21 背光 PWM（5 kHz、10 位，LEDC 定时器 1），M5StickC 使用 AXP192 LDO2 电压（2.5–3.2 V，约 8 档可见差别），Matrix:bit 使用 SSD1306 对比度（OLED 亮度变化较小）。小喵的背光没有接 GPIO，不显示此项。
+
 - `Animate`、`Pages`（Fade / Slide / Cascade）、`Highlight`（Fill / Frame / Corners）。
 - `Home as`（Tile / Grid / List，List 为图标列表）。开关行固定使用 Switch 样式，确认选框使用 Checkbox。
 - `Rounded`、`Full row`、`Wrap around`（同时控制主页、应用列表和选择弹窗）。

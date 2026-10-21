@@ -8,6 +8,8 @@
 #define BOARD_HAS_SDCARD 0
 #define BOARD_HAS_SENSORS 0
 #define BOARD_HAS_BUZZER 0
+/* Backlight from AXP192 LDO2. */
+#define BOARD_HAS_BRIGHTNESS 1
 #define BUTTON_NAV_PIN 39
 #define BUTTON_OK_PIN 37
 #define I2C_SDA 21

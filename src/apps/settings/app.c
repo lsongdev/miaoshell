@@ -10,16 +10,17 @@ static tm_ui ui;
 static uint8_t buffer[LCD_WIDTH * ((LCD_HEIGHT + 7) / 8)];
 static tm_list_page appearance;
 static tm_list_popup choices;
-static tm_value_popup motion;
+static tm_value_popup motion, brightness;
 static uint32_t last;
 static tm_menu_layout layout;
 static int choosing;
 
 enum {
-    ANIMATE, HOME_AS, TRANSITION, HIGHLIGHT, ROUNDED, FULL_ROW,
+    BRIGHTNESS, ANIMATE, HOME_AS, TRANSITION, HIGHLIGHT, ROUNDED, FULL_ROW,
     LOOP, DIM, MOTION, CLASSIC, DEFAULT,
 };
 static tm_option options[] = {
+    [BRIGHTNESS] = {.text = "Brightness", .kind = TM_OPTION_INT},
     [ANIMATE] = {.text = "Animate", .kind = TM_OPTION_SWITCH},
     [HOME_AS] = {.text = "Home as", .kind = TM_OPTION_TEXT},
     [TRANSITION] = {.text = "Pages", .kind = TM_OPTION_TEXT},
@@ -51,7 +52,10 @@ static void refresh(void)
     options[LOOP].val = p->loop_param[TM_LOOP_LIST];
     options[DIM].content = dims[p->winbgblur_param[TM_POPUP_BLUR_VALUE]].text;
     options[MOTION].val = p->ani_param[TM_ANI_INDICATOR];
+    options[BRIGHTNESS].val = appearance_brightness();
 }
+/* Without brightness control the list starts after it. */
+static tm_option *const shown = options + (BOARD_HAS_BRIGHTNESS ? 0 : 1);
 
 static void changed(void)
 {
@@ -98,11 +102,27 @@ static bool motion_event(const tm_page *page, tm_msg msg)
     return false;
 }
 
+/* Previews each step; return puts the saved level back. */
+static bool brightness_event(const tm_page *page, tm_msg msg)
+{
+    (void)page;
+    if (msg == TM_MSG_CLICK) {
+        if (!appearance_save_brightness((uint8_t)brightness.val)) shell_notify("Brightness not saved");
+        refresh();
+    } else if (msg == TM_MSG_RETURN) {
+        appearance_preview_brightness(appearance_brightness());
+    } else {
+        appearance_preview_brightness((uint8_t)brightness.val);
+    }
+    return false;
+}
+
 static bool appearance_event(const tm_page *page, tm_msg msg)
 {
     if (msg != TM_MSG_CLICK) return false;
-    int item = tm_menu_selected(page)->order;
+    int item = (int)(tm_menu_selected(page) - options);
     switch (item) {
+    case BRIGHTNESS: tm_jump_to_page(&appearance, &brightness); return false;
     case TRANSITION: open_choices(item, transitions, COUNT(transitions)); return false;
     case HIGHLIGHT: open_choices(item, highlights, COUNT(highlights)); return false;
     case HOME_AS: open_choices(item, layouts, COUNT(layouts)); return false;
@@ -125,8 +145,11 @@ static void enter(void)
 {
     layout = appearance_home_layout();
     ui_context_init(&ui, buffer, LCD_HEIGHT);
-    tm_list_page_init(&appearance, &ui, COUNT(options), options, TM_LIST_NORMAL, appearance_event);
+    tm_list_page_init(&appearance, &ui, COUNT(options) - (size_t)(shown - options), shown,
+                      TM_LIST_NORMAL, appearance_event);
     tm_value_popup_init(&motion, &ui, NULL, 0, 0, 500, 25, true, true, motion_event);
+    tm_value_popup_init(&brightness, &ui, NULL, 0, BRIGHTNESS_MIN, 100, BRIGHTNESS_STEP, true, true,
+                        brightness_event);
     appearance.page.methods->in_para_init(&appearance);
     refresh();
     last = hardware_millis();

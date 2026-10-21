@@ -62,11 +62,20 @@ int main(int argc,char **argv) {
             key(KEY_A,false); snapshot("board-codex-detail"); key(KEY_B,false);
         }
         if (pages[i] == &settings_app) {
+            /* Brightness first: each step previews, return restores, click saves. */
+            key(KEY_A,false); settle(); key(KEY_DOWN,false); settle();
+            assert(panel_brightness==90 && !stored_brightness);
+            snapshot("board-brightness");
+            key(KEY_B,false); settle();
+            assert(panel_brightness==100 && appearance_brightness()==100);
+            key(KEY_A,false); settle(); key(KEY_DOWN,false); key(KEY_A,false); settle();
+            assert(panel_brightness==90 && stored_brightness==90 && appearance_brightness()==90);
+            appearance_load(); assert(appearance_brightness()==90);
             /* The axis must join both end caps, on portrait and landscape panels. */
-            for (int item = 0; item < 11; item++) {
+            for (int item = 0; item < 12; item++) {
                 for (int y = 0; y < LCD_HEIGHT; y++)
                     assert(panel[y * LCD_WIDTH + LCD_WIDTH - 2] == __builtin_bswap16(COLOR_TEXT));
-                if (item < 10) key(KEY_DOWN, false);
+                if (item < 11) key(KEY_DOWN, false);
             }
             snapshot("board-settings-bottom");
         }

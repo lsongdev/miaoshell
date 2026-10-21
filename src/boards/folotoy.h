@@ -13,6 +13,8 @@
 #define BOARD_HAS_SDCARD 0
 #define BOARD_HAS_SENSORS 0
 #define BOARD_HAS_BUZZER 0
+/* Backlight PWM on GPIO21. */
+#define BOARD_HAS_BRIGHTNESS 1
 #define TFT_CS 1
 #define TFT_DC 20
 #define TFT_RESET -1

@@ -8,6 +8,8 @@
 #define BOARD_HAS_SDCARD 0
 #define BOARD_HAS_SENSORS 0
 #define BOARD_HAS_BUZZER 0
+/* SSD1306 contrast. */
+#define BOARD_HAS_BRIGHTNESS 1
 #define OLED_ADDRESS 0x3c
 #define BUTTON_NAV_PIN 0
 #define BUTTON_OK_PIN 2

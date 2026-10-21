@@ -6,6 +6,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include "driver/gpio.h"
+#include "driver/ledc.h"
 #include "driver/spi_master.h"
 #include "esp_check.h"
 #include "freertos/FreeRTOS.h"
@@ -145,10 +146,27 @@ esp_err_t lcd_panel_init(void)
     static uint16_t black[PANEL_WIDTH];
     set_window(0, 0, PANEL_WIDTH, PANEL_HEIGHT);
     for (int y = 0; y < PANEL_HEIGHT; y++) send(true, black, sizeof(black));
-    gpio_set_direction(TFT_BACKLIGHT, GPIO_MODE_OUTPUT);
-    gpio_set_level(TFT_BACKLIGHT, 1);
+    /* 5 kHz, 10-bit PWM, as FoloToy's BSP; timer 0 stays free for a buzzer. */
+    ledc_timer_config_t timer = {.speed_mode = LEDC_LOW_SPEED_MODE, .duty_resolution = LEDC_TIMER_10_BIT,
+        .timer_num = LEDC_TIMER_1, .freq_hz = 5000, .clk_cfg = LEDC_AUTO_CLK};
+    ESP_RETURN_ON_ERROR(ledc_timer_config(&timer), TAG, "backlight timer");
+    ledc_channel_config_t channel = {.gpio_num = TFT_BACKLIGHT, .speed_mode = LEDC_LOW_SPEED_MODE,
+        .channel = LEDC_CHANNEL_1, .timer_sel = LEDC_TIMER_1, .duty = 1023};
+    ESP_RETURN_ON_ERROR(ledc_channel_config(&channel), TAG, "backlight");
 #endif
     return ESP_OK;
+}
+
+void lcd_panel_set_brightness(uint8_t percent)
+{
+#ifdef BOARD_FOLOTOY
+    if (percent < 1) percent = 1;
+    if (percent > 100) percent = 100;
+    ledc_set_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_1, 1023u * percent / 100);
+    ledc_update_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_1);
+#else
+    (void)percent;
+#endif
 }
 
 void lcd_panel_write_rows(int y, int rows, const uint16_t *pixels)

@@ -33,6 +33,17 @@ esp_err_t nvs_set_blob(nvs_handle_t handle, const char *key, const void *data, s
     if (fail_save) return 1;
     memcpy(stored,data,size); stored_size=size; return ESP_OK;
 }
+static uint32_t stored_brightness; /* 0: none */
+esp_err_t nvs_get_u32(nvs_handle_t handle, const char *key, uint32_t *value) {
+    (void)handle; assert(!strcmp(key,"brightness"));
+    if (!stored_brightness) return 1;
+    *value=stored_brightness; return ESP_OK;
+}
+esp_err_t nvs_set_u32(nvs_handle_t handle, const char *key, uint32_t value) {
+    (void)handle; assert(!strcmp(key,"brightness"));
+    if (fail_save) return 1;
+    stored_brightness=value; return ESP_OK;
+}
 esp_err_t nvs_commit(nvs_handle_t handle) { (void)handle; return ESP_OK; }
 void nvs_close(nvs_handle_t handle) { (void)handle; }
 
@@ -91,6 +102,8 @@ static const char *output_dir;
 static esp_err_t panel_error;
 static unsigned panel_inits;
 esp_err_t lcd_panel_init(void) { panel_inits++; return panel_error; }
+static int panel_brightness = -1;
+void lcd_panel_set_brightness(uint8_t percent) { panel_brightness = percent; }
 void lcd_panel_write_rows(int y, int rows, const uint16_t *pixels) {
     assert(y >= 0 && y + rows <= LCD_HEIGHT);
     memcpy(panel + y * LCD_WIDTH, pixels, rows * LCD_WIDTH * sizeof(*pixels));

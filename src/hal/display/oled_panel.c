@@ -32,6 +32,12 @@ esp_err_t lcd_panel_init(void)
     if (err != ESP_OK) i2c_driver_delete(I2C_NUM_0);
     return err;
 }
+void lcd_panel_set_brightness(uint8_t percent)
+{
+    if (percent > 100) percent = 100;
+    const uint8_t contrast[] = {0x81, (uint8_t)(255u * percent / 100)};
+    write_bytes(0x00, contrast, sizeof(contrast));
+}
 void lcd_panel_write_rows(int y, int rows, const uint16_t *pixels)
 {
     if (rows<=0) return;
