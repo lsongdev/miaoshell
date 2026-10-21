@@ -142,12 +142,11 @@ static const tm_msg key_messages[KEY_NONE] = {
 
 static void editor_input(shell_key_t key)
 {
-#if BOARD_TWO_BUTTONS
-    /* Two buttons step through every key in turn. */
-    if (key==KEY_UP || key==KEY_DOWN) {
-        tm_ui_send(&editor.ui, key == KEY_DOWN ? TM_MSG_NEXT : TM_MSG_PREV);
-        return;
-    }
+#if BOARD_LIMITED_INPUT
+    /* Without a d-pad, previous/next (and their held repeats) step through the
+       keys in turn, as on the home screen. */
+    if (key==KEY_UP || key==KEY_LEFT) { tm_ui_send(&editor.ui, TM_MSG_PREV); return; }
+    if (key==KEY_DOWN || key==KEY_RIGHT) { tm_ui_send(&editor.ui, TM_MSG_NEXT); return; }
 #endif
     if (key < KEY_NONE) tm_ui_send(&editor.ui, key_messages[key]);
 }

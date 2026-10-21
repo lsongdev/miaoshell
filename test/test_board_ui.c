@@ -78,8 +78,12 @@ int main(int argc,char **argv) {
     }
     shell_edit("Password","",63,done); settle(); snapshot("board-editor");
     key(KEY_A,false); // 'a'
-#if BOARD_TWO_BUTTONS
+#if BOARD_LIMITED_INPUT
     key(KEY_DOWN,false); key(KEY_A,false); // the next key, 'b'
+#if !BOARD_TWO_BUTTONS
+    /* A held next repeats as right: still the next key, never the row below. */
+    key(KEY_RIGHT,false); key(KEY_A,false); // 'c'
+#endif
     key(KEY_B,false); // done: the actions, at OK
 #else
     key(KEY_UP,false); key(KEY_LEFT,false); // the d-pad: up to Aa, wrap left to OK
@@ -87,6 +91,8 @@ int main(int argc,char **argv) {
     snapshot("board-editor-save"); key(KEY_A,false);
 #if BOARD_TWO_BUTTONS
     assert(committed==1 && !strcmp(result,"ab"));
+#elif BOARD_LIMITED_INPUT
+    assert(committed==1 && !strcmp(result,"abc"));
 #else
     assert(committed==1 && !strcmp(result,"a"));
 #endif
