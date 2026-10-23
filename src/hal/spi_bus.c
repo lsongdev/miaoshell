@@ -1,6 +1,7 @@
 #include "spi_bus.h"
 #include "boards/board.h"
 #include "driver/gpio.h"
+#include <stdbool.h>
 
 esp_err_t shared_spi_init(void)
 {

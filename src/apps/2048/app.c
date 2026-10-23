@@ -15,7 +15,7 @@ static game_feedback_t feedback;
 #define T48_NARROW (LCD_WIDTH < 160)
 #define T48_X (T48_NARROW ? (LCD_WIDTH - T48_SIZE * T48_CELL - (T48_SIZE - 1) * T48_GAP) / 2 : 4)
 #define T48_Y (T48_NARROW ? UI_CONTENT_Y + 15 : UI_CENTERED_Y(18))
-#define T48_CELL 26
+#define T48_CELL (LCD_HEIGHT < 128 ? 24 : 26)
 #define T48_GAP 2
 #define T48_PANEL_X 118
 

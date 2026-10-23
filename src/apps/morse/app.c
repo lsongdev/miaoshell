@@ -95,8 +95,19 @@ static bool key_input(shell_key_t key)
 {
     switch (key) {
     case KEY_B:
+#if BOARD_LIMITED_INPUT
+        /* OK also emits Back after 450 ms; a slow dash must keep sounding. */
+        if (button_pressed(KEY_A)) break;
+#endif
         tone(false);
         page = PAGE_MENU;
+        break;
+    case KEY_UP:
+    case KEY_DOWN:
+#if BOARD_LIMITED_INPUT
+        tone(false);
+        page = PAGE_MENU;
+#endif
         break;
     case KEY_LEFT:   /* Drop the pending symbols first, then the last character. */
         if (keyer.length) morse_keyer_clear(&keyer);
@@ -196,7 +207,7 @@ static void draw_menu(void)
         display_text(UI_MARGIN, y, COLOR_TEXT, 2, letter);
         if (code) draw_code(UI_MARGIN + 20, y + 5, code, 3, COLOR_DIVIDER, player.tone ? (int)player.symbol : -1, COLOR_ACCENT);
         size_t length = strlen(message);
-        ui_progress(UI_MARGIN, 124, LCD_WIDTH - UI_MARGIN * 2, 2, length ? (int)(player.pos * 100 / length) : 0, COLOR_ACCENT);
+        ui_progress(UI_MARGIN, LCD_HEIGHT - 4, LCD_WIDTH - UI_MARGIN * 2, 2, length ? (int)(player.pos * 100 / length) : 0, COLOR_ACCENT);
         return;
     }
     char value[24];
@@ -223,7 +234,8 @@ static void draw_key(void)
         cursor_x = display_text(3, y, COLOR_TEXT, 2, text);
         cursor_y = y;
     }
-    if (!keyed_length) ui_text_center(28, COLOR_MUTED, 1, "Hold A to key");
+    if (!keyed_length) ui_text_center(28, COLOR_MUTED, 1,
+        BOARD_LIMITED_INPUT ? "OK:Key  Nav:Menu" : "Hold A to key");
     else display_fill_rect(cursor_x, cursor_y, 2, 14, COLOR_ACCENT);
 
     ui_divider(64);
@@ -236,18 +248,19 @@ static void draw_key(void)
 
     char speed[12];
     snprintf(speed, sizeof(speed), "%d WPM", wpm);
-    display_text(UI_MARGIN, 116, COLOR_MUTED, 1, speed);
+    display_text(UI_MARGIN, LCD_HEIGHT - 12, COLOR_MUTED, 1, speed);
     bool down = button_pressed(KEY_A);
     int x = LCD_WIDTH - UI_MARGIN - 8;
-    if (down) display_fill_rect(x, 115, 8, 8, COLOR_ACCENT);
-    else display_rect(x, 115, 8, 8, COLOR_DIVIDER);
+    if (down) display_fill_rect(x, LCD_HEIGHT - 13, 8, 8, COLOR_ACCENT);
+    else display_rect(x, LCD_HEIGHT - 13, 8, 8, COLOR_DIVIDER);
 }
 
 static void draw_chart(void)
 {
     static const char symbols[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
     for (int i = 0; symbols[i]; i++) {
-        int x = (i / 12) * 53 + 4, y = 19 + (i % 12) * 9;
+        int x = (i / 12) * 53 + 4;
+        int y = UI_CONTENT_Y + (i % 12) * (LCD_HEIGHT - UI_CONTENT_Y) / 12;
         char letter[2] = {symbols[i], 0};
         display_text(x, y, COLOR_ACCENT, 1, letter);
         draw_code(x + 10, y + 3, morse_encode(symbols[i]), 2, COLOR_TEXT, -1, 0);

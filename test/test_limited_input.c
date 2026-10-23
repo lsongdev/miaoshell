@@ -46,5 +46,18 @@ int main(void) {
     sample(false,false,false,1);
     sample(false,false,true,1); sample(false,false,true,25);
     sample(false,false,true,450); assert(count==7 && last==KEY_B && !home);
+#if !BOARD_TWO_BUTTONS
+    limited_input_init(&state, false); now=0; count=0;
+    sample(false,false,false,1);
+    sample(true,false,false,1); sample(true,false,false,25);
+    assert(limited_input_pressed(&state, KEY_UP) && limited_input_pressed(&state, KEY_LEFT));
+    assert(!limited_input_pressed(&state, KEY_DOWN));
+    sample(false,false,false,1); sample(false,false,false,25);
+    assert(count==1 && last==KEY_UP);
+    sample(true,false,false,1); sample(true,false,false,25);
+    sample(true,false,false,400); assert(count==2 && last==KEY_LEFT);
+    sample(true,false,false,110); assert(count==3 && last==KEY_LEFT);
+    sample(false,false,false,1); sample(false,false,false,25); assert(count==3);
+#endif
     puts("Limited-button clicks, holds, repeat, home and rollover passed");
 }

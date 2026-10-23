@@ -15,7 +15,7 @@ CJSON_CFLAGS ?= -I/usr/include/cjson
 CJSON_LIBS ?= -lcjson
 endif
 HOST_CPPFLAGS = $(CJSON_CFLAGS) -Itest/host -Iinclude -Isrc -I../tinybutton/src -I../tinymenu/src
-FIRMWARE_ENVS = xiaomiao folotoy matrixbit m5stick-c
+FIRMWARE_ENVS = xiaomiao folotoy matrixbit m5stick-c m5stack-core
 
 PORT_ARG = $(if $(strip $(PORT)),--upload-port "$(PORT)")
 MONITOR_PORT_ARG = $(if $(strip $(PORT)),--port "$(PORT)")
@@ -60,6 +60,9 @@ NES_SOURCES = \
     src/apps/nes/nes_player.c
 GAME_UI_SOURCES = \
     test/test_game_layout.c \
+    src/apps/sound/app.c \
+    src/apps/morse/app.c \
+    src/apps/morse/morse.c \
     src/apps/snake/app.c \
     src/apps/2048/app.c \
     src/apps/shared/game_feedback.c \
@@ -72,7 +75,7 @@ NES_TEST_FLAGS = -std=gnu11 -Wall -Wextra -Wno-unused-parameter -Wno-unused-vari
 
 all: test build ## Run host tests, then build the firmware
 
-check: test test-boards test-nes ## Run all host regressions, including retained NES code
+check: test test-boards test-core-panel test-nes ## Run all host regressions, including retained NES code
 
 build: ## Build the firmware
 	$(PIO) run -e "$(ENV)"
@@ -108,6 +111,8 @@ test: test-kimi test-codex ## Run host logic and UI rendering tests
 	"$(BUILD_DIR)/game-layout-tests"
 	$(CC) $(HOST_CFLAGS) $(HOST_CPPFLAGS) -DBOARD_FOLOTOY=1 $(GAME_UI_SOURCES) -o "$(BUILD_DIR)/folotoy-game-layout-tests"
 	"$(BUILD_DIR)/folotoy-game-layout-tests"
+	$(CC) $(HOST_CFLAGS) $(HOST_CPPFLAGS) -DBOARD_M5STACK_CORE=1 $(GAME_UI_SOURCES) -o "$(BUILD_DIR)/m5stack-core-game-layout-tests"
+	"$(BUILD_DIR)/m5stack-core-game-layout-tests"
 
 test-nes: ## Check retained NES code separately (not included in firmware)
 	@mkdir -p "$(BUILD_DIR)"
@@ -125,13 +130,20 @@ help: ## List targets
 
 test-boards: ## Test limited-button input and render every board UI on host
 	@mkdir -p "$(BUILD_DIR)"
-	@set -e; for board in FOLOTOY MATRIXBIT M5STICKC; do \
+	@set -e; for board in FOLOTOY MATRIXBIT M5STICKC M5STACK_CORE; do \
 	    mkdir -p "$(BUILD_DIR)/$$board"; \
 	    $(CC) -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -DBOARD_$$board=1 -Iinclude -Isrc -I../tinybutton/src test/test_limited_input.c src/ui/limited_input.c ../tinybutton/src/tinybutton.c -o "$(BUILD_DIR)/$$board/input-tests"; \
 	    "$(BUILD_DIR)/$$board/input-tests"; \
 	    $(CC) $(HOST_CFLAGS) $(HOST_CPPFLAGS) -Wno-unused-parameter -DBOARD_$$board=1 $(UI_SOURCES) test/test_board_ui.c $(CJSON_LIBS) -lm -o "$(BUILD_DIR)/$$board/ui-tests"; \
 	    "$(BUILD_DIR)/$$board/ui-tests" "$(BUILD_DIR)/$$board"; \
 	done
+
+.PHONY: test-core-panel
+test-core-panel: ## Simulate Core TN/IPS panel, shared SPI and partial refreshes
+	@mkdir -p "$(BUILD_DIR)"
+	$(CC) $(HOST_CFLAGS) -Itest/host/panel -Itest/host -Isrc -DBOARD_M5STACK_CORE=1 test/test_core_panel.c src/hal/spi_bus.c src/hal/display/lcd_panel.c -o "$(BUILD_DIR)/core-panel-tests"
+	"$(BUILD_DIR)/core-panel-tests" tn
+	"$(BUILD_DIR)/core-panel-tests" ips
 
 .PHONY: test-kimi
 test-kimi: ## Test Kimi billing parsing and app interactions

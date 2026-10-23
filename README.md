@@ -1,8 +1,8 @@
 # MiaoShell
 
-面向小屏按键式 ESP32 设备的轻量应用平台，起源于学而思小喵掌机的硬件演示固件。提供统一桌面、应用生命周期、文本输入与后台服务，支持小喵、FoloToy、Matrix:bit 和 M5StickC。
+面向小屏按键式 ESP32 设备的轻量应用平台，起源于学而思小喵掌机的硬件演示固件。提供统一桌面、应用生命周期、文本输入与后台服务，支持小喵、FoloToy、Matrix:bit、M5StickC 和 M5Stack Core。
 
-保留 PlatformIO / Arduino-ESP32 框架和现有 FreeRTOS。业务逻辑、屏幕驱动、Wi-Fi 和 MQTT 服务使用 C；菜单使用相邻的 tinymenu C 库，按键使用 tinybutton C 状态机。main.cpp 负责 Arduino 入口和串口桥接；原版 M5StickC 的显示和 AXP192 初始化通过独立 C++ HAL 调用官方库。结构与扩展约定见 [架构说明](docs/architecture.md)。ST7735 位图字体的 BSD 授权见 LICENSE.font。
+保留 PlatformIO / Arduino-ESP32 框架和现有 FreeRTOS。业务逻辑、屏幕驱动、Wi-Fi 和 MQTT 服务使用 C；菜单使用相邻的 tinymenu C 库，按键使用 tinybutton C 状态机。main.cpp 负责 Arduino 入口、启动顺序、主循环和串口桥接；原版 M5StickC 的显示和 AXP192 初始化通过独立 C++ HAL 调用官方库。结构与扩展约定见 [架构说明](docs/architecture.md)。ST7735 位图字体的 BSD 授权见 LICENSE.font。
 
 ## 菜单与按键
 
@@ -142,7 +142,7 @@ NTC 参考参数是 10 kΩ 串联电阻、25°C 时 10 kΩ、Beta=3950，参数�
 
 ## 多硬件目标
 
-支持以下四种硬件目标：
+支持以下五种硬件目标：
 
 | PlatformIO 环境 | 硬件 | 显示与输入 |
 | --- | --- | --- |
@@ -150,10 +150,13 @@ NTC 参考参数是 10 kΩ 串联电阻、25°C 时 10 kΩ、Beta=3950，参数�
 | `folotoy` | FoloToy AI Passport ESP32-C3，8 MB Flash | ST7789P3 240×320，GPIO0 ADC 三键 |
 | `matrixbit` | YFROBOT Matrix:bit ESP32 | SSD1306 128×64，SDA23 / SCL22，A=GPIO0 / B=GPIO2 |
 | `m5stick-c` | 原版 M5StickC，AXP192 | ST7735S 160×80，A=GPIO37 / B=GPIO39，电源键返回 |
+| `m5stack-core` | 原版三实体键 M5Stack Core / Basic | ILI9341 / ILI9342C 320×240，A=GPIO39 / B=GPIO38 / C=GPIO37 |
 
 Matrix:bit 的 SSD1306 地址为 `0x3c`，使用 400 kHz I²C。`m5stick-c` 不代表 Plus / Plus2。
 
 Folotoy 使用 120×160 逻辑界面，每个像素完整复制为 2×2 像素，铺满 240×320 全屏，不预留上下黑边。整数放大方式与 tinymenu demo 一致，避免非整数缩放造成笔画粗细不均；RGB565 输出使用两行缓冲。通知文字内缩以适应圆角，键盘与数字字号按宽度适配，Snake 使用较小方格，2048 将分数改为顶部横排。MOSI9 / SCLK8 / CS1 / DC20 / 背光21，SPI mode 0、40 MHz、RGB 顺序；初始化会解除原固件深睡留下的 GPIO hold。面板时序和 ADC 阈值来自 tinymenu Folotoy 示例及其 FoloToy MIT 来源，授权见 [LICENSES/FoloToy-MIT.txt](LICENSES/FoloToy-MIT.txt)。
+
+M5Stack Core 使用 160×120 逻辑界面，以整数 2 倍铺满 320×240 横屏，RGB565 帧缓冲占 37.5 KiB。左侧 A 短按上一项、长按对应左；右侧 C 短按下一项、长按对应右；中间 B 短按确认、长按返回、继续按住回主页。屏幕通过 GPIO33 的硬件上拉识别 TN / IPS 修订并选择 ILI9341 / ILI9342C 初始化，方向与官方 rotation 1 相同，按键位于屏幕下方。SPI SCLK18 / MOSI23 / MISO19，屏幕 CS14 / DC27 / RESET33，背光 GPIO32，SD CS4；屏幕与 SD 复用本项目的 SPI2 驱动。扬声器 GPIO25 复用音调和倒计时提醒，背光与音调使用不同 LEDC timer/channel。保留 Sound、Morse、Files、Snake 和 2048；2048 方格、Snake 底边和 Morse 页脚／码表已适配较短的逻辑高度。Morse 练习时按住中间 B 发报，短按 A/C 返回菜单；发报超过 450 ms 不会被普通返回事件截断，继续按住至长返回仍可回主页。引脚、屏幕检测和初始化来源于 [M5Stack 官方 Basic 文档](https://docs.m5stack.com/en/core/Basic)及 [M5Stack 0.4.6](https://github.com/m5stack/M5Stack/tree/0.4.6/src/utility)，授权见 [LICENSE.M5Stack](LICENSE.M5Stack)。此目标对应 Core / Basic，不适用于触摸屏 Core2 或 CoreS3；电池读数和软件电源管理未接入。
 
 三键设备：短按上／下移动，按住约 400 ms 对应左／右并连发；短按 OK 确认，按住约 450 ms 返回，继续按住至约 1.25 秒触发回主页／应用的长返回操作。Folotoy ADC 分界为 150 / 447 / 1900 mV，须实机确认。左侧电源键由硬件电源电路处理（按住约 0.5 秒开机、约 2 秒关机），不接 MCU，固件读不到短按。
 
@@ -161,16 +164,17 @@ Folotoy 使用 120×160 逻辑界面，每个像素完整复制为 2×2 像素�
 
 文本输入（双键、三键相同）：上一项／下一项在当前页字符间逐个移动并循环，按住连发；确认输入字符；返回进入底部操作并选中 OK。小喵用方向键在网格中选键。串口 115200 接受 `u/d/l/r/e/b`（上下左右确认返回），`h` 触发长返回，所有目标均可用。
 
-小屏目标使用原生分辨率，无顶部状态栏，提供时钟和计时布局（键盘由 tinymenu 按屏幕高度只显示选中行附近）；双键倒计时使用上下调整秒数的弹窗。共同应用为 Wi-Fi、MQTT、Kimi Code、Codex Usage、Clock、Timer、Stopwatch、Settings 和 About。小屏暂不显示依赖四方向和大画面的 Snake／2048；Folotoy 保留这两个应用。其他板卡未接入小喵专用的光照、NTC、蜂鸣器及 SD，因此隐藏对应应用并停用这些引脚，倒计时完成保留视觉提示。M5StickC 的 IMU、音频和电池读数未接入。
+小屏目标使用原生分辨率，无顶部状态栏，提供时钟和计时布局（键盘由 tinymenu 按屏幕高度只显示选中行附近）；双键倒计时使用上下调整秒数的弹窗。共同应用为 Wi-Fi、MQTT、Kimi Code、Codex Usage、Clock、Timer、Stopwatch、Settings 和 About。小屏暂不显示依赖四方向和大画面的 Snake／2048；Folotoy 和 M5Stack Core 保留这两个应用。小喵以外的板卡未接入光照与 NTC；Folotoy、Matrix:bit 和 M5StickC 也未接入音调及 SD，因此隐藏对应应用并停用这些引脚，倒计时完成保留视觉提示。M5StickC 的 IMU、音频和电池读数未接入。
 
 ```sh
 make build ENV=folotoy
+make build ENV=m5stack-core
 make flash ENV=matrixbit PORT=/dev/cu.usbserialXXXX
 make build-all
 make test test-boards
 ```
 
-也可运行 `pio run -e <环境>`。CI 构建四个环境并发布分别命名的固件。Folotoy 使用独立的 `src/boards/partitions_folotoy.csv`，保留 `0x356000` 的 `cardid` 区域，应用最大 3 MB；上传会替换原固件。其他目标沿用 4 MB 的 `src/boards/partitions.csv`。编译和主机渲染验证不替代实机验收：需确认屏幕方向、颜色、I²C、ADC 电压、电源唤醒与联网后的内存余量。
+也可运行 `pio run -e <环境>`。CI 构建五个环境并发布分别命名的固件。Folotoy 使用独立的 `src/boards/partitions_folotoy.csv`，保留 `0x356000` 的 `cardid` 区域，应用最大 3 MB；上传会替换原固件。其他目标沿用 4 MB 的 `src/boards/partitions.csv`。M5Stack Core 也按 4 MB 配置，兼容早期 4 MB 和后期 16 MB 的 Basic，暂不使用额外 Flash。编译和主机渲染验证不替代实机验收：需确认屏幕方向、颜色、I²C、ADC 电压、电源唤醒与联网后的内存余量。
 
 ## 构建与烧录
 
@@ -206,7 +210,8 @@ src/boards/partitions.csv 显式保留此前 Arduino 默认的 NVS、OTA 和数�
 
 ```text
 src/
-├── main.cpp / firmware.*   入口、启动顺序与主循环
+├── main.cpp                入口、启动顺序与主循环
+├── version.h               固件名称与版本
 ├── boards/                 板卡配置与 Flash 分区表
 ├── hal/                    按键、ADC、蜂鸣器、总线、SD 与运动传感器
 │   └── display/            绘图、字体、像素展开与各面板驱动
@@ -238,6 +243,6 @@ pio run -e xiaomiao
 
 GitHub Actions 构建四个固件目标并执行 `make check`（普通测试、三种新增板卡 UI／输入测试与保留的 NES 测试）。测试覆盖凭据边界、扫描／连接互斥、切网与暂停、认证失败预算、重连退避、DHCP 和扫描超时、驱动恢复、计时回绕、按键消抖、短／长按和传感器换算，另有 100,000 次事件交错检查。UI 主机测试运行真实 shell、tinymenu 和显示合成器，检查导航、连续编辑、取消、明文密码输入、动态列表、外观选项与配置恢复，并在 `.pio/host/` 生成 PPM 预览。导航回归另覆盖暂停／恢复顺序、重复打开、栈满、编辑器归属、同批输入隔离和显示初始化重试。
 
-CI 发布标签包含 UTC 日期和提交短哈希，支持同日多次提交以及同一提交重跑；四种固件资产名均包含板卡名。
+CI 发布标签包含 UTC 日期和提交短哈希，支持同日多次提交以及同一提交重跑；五种固件资产名均包含板卡名。
 
 主机测试无法验证射频、电源或实际路由器兼容性。烧录后需检查：手动重扫、错误密码后重新输入、热点断电后恢复、DHCP 不响应、MQTT 发布确认及长时间运行中的内存余量；同时确认屏幕方向和颜色。

@@ -35,6 +35,13 @@ int main(int argc,char **argv) {
     assert(LCD_WIDTH * DISPLAY_SCALE == PANEL_WIDTH);
     assert(LCD_HEIGHT * DISPLAY_SCALE == PANEL_HEIGHT);
 #endif
+#ifdef BOARD_M5STACK_CORE
+    assert(LCD_WIDTH == 160 && LCD_HEIGHT == 120 && DISPLAY_SCALE == 2);
+    assert(LCD_WIDTH * DISPLAY_SCALE == PANEL_WIDTH);
+    assert(LCD_HEIGHT * DISPLAY_SCALE == PANEL_HEIGHT);
+    assert(BOARD_HAS_SDCARD && BOARD_HAS_BUZZER && BOARD_HAS_BRIGHTNESS && BOARD_HAS_GAMES);
+    assert(!BOARD_TWO_BUTTONS && !LCD_HEIGHT_COMPACT);
+#endif
     service_wifi.policy.state=NET_ONLINE;
     assert(display_init()==ESP_OK);
     shell_splash(); snapshot("board-splash");

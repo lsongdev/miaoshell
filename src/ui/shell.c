@@ -8,7 +8,7 @@
 #include "apps/registry.h"
 #include "network.h"
 #include "appearance.h"
-#include "firmware.h"
+#include "version.h"
 #include "hal/display/display.h"
 #include "hal/hardware.h"
 

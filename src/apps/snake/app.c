@@ -16,7 +16,10 @@ static game_feedback_t feedback;
 
 #define SNAKE_CELL ((LCD_WIDTH - 4) / SNAKE_COLS)
 #define SNAKE_X ((LCD_WIDTH - SNAKE_COLS * SNAKE_CELL) / 2)
-#define SNAKE_Y (LCD_WIDTH < 160 ? (LCD_HEIGHT - SNAKE_ROWS * SNAKE_CELL) / 2 : UI_CENTERED_Y(28))
+/* Keep the bottom border visible on the 160x120 Core viewport. */
+#define SNAKE_MAX_Y (LCD_HEIGHT - SNAKE_ROWS * SNAKE_CELL - 1)
+#define SNAKE_Y (LCD_WIDTH < 160 ? (LCD_HEIGHT - SNAKE_ROWS * SNAKE_CELL) / 2 : \
+    (UI_CENTERED_Y(28) < SNAKE_MAX_Y ? UI_CENTERED_Y(28) : SNAKE_MAX_Y))
 #define SCORE_Y (LCD_WIDTH < 160 ? SNAKE_Y - 12 : UI_CENTERED_Y(18))
 
 static void snake_new(void)

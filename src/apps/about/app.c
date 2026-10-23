@@ -3,7 +3,7 @@
 #include "apps/app.h"
 #include "ui/theme.h"
 #include "ui/widgets.h"
-#include "firmware.h"
+#include "version.h"
 #include "hal/hardware.h"
 #include "hal/sdcard.h"
 #include "esp_chip_info.h"

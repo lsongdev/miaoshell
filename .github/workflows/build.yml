@@ -55,7 +55,7 @@ jobs:
           TAG="nightly-${DATE}-${GITHUB_SHA:0:7}"
           PROJECT_NAME=${GITHUB_REPOSITORY##*/}
           mkdir -p .pio/release
-          for TARGET in xiaomiao folotoy matrixbit m5stick-c; do
+          for TARGET in xiaomiao folotoy matrixbit m5stick-c m5stack-core; do
             cp ".pio/build/$TARGET/firmware.bin" ".pio/release/${PROJECT_NAME}-${TARGET}-${DATE}.bin"
           done
           if ! gh release view "$TAG" >/dev/null 2>&1; then

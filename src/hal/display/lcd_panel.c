@@ -13,7 +13,7 @@
 #include "freertos/task.h"
 
 #define SPI_HOST_ID SHARED_SPI_HOST
-#ifdef BOARD_FOLOTOY
+#if DISPLAY_SCALE > 1
 #define SPI_CLOCK_HZ 40000000
 _Static_assert(LCD_WIDTH * DISPLAY_SCALE == PANEL_WIDTH, "Scaled width must fill the panel");
 _Static_assert(LCD_HEIGHT * DISPLAY_SCALE == PANEL_HEIGHT, "Scaled height must fill the panel");
@@ -48,7 +48,60 @@ static void command(uint8_t cmd, const uint8_t *bytes, size_t length)
 
 static void wait_ms(int ms) { vTaskDelay(pdMS_TO_TICKS(ms)); }
 
-#ifndef BOARD_FOLOTOY
+#if defined(BOARD_M5STACK_CORE)
+/* M5Stack 0.4.6: utility/ILI9341_Init.h, ILI9342C_Init.h and In_eSPI.cpp.
+   Copyright (c) 2017 M5Stack, MIT; see LICENSE.M5Stack.
+   GPIO33's board pull-up identifies the IPS revision before driving reset. */
+static void configure_panel(void)
+{
+    gpio_config_t reset = {.pin_bit_mask = 1ULL << TFT_RESET, .mode = GPIO_MODE_INPUT,
+        .pull_down_en = GPIO_PULLDOWN_ENABLE};
+    ESP_ERROR_CHECK(gpio_config(&reset));
+    wait_ms(1);
+    bool ips = gpio_get_level(TFT_RESET) != 0;
+    reset.mode = GPIO_MODE_OUTPUT;
+    reset.pull_down_en = GPIO_PULLDOWN_DISABLE;
+    ESP_ERROR_CHECK(gpio_config(&reset));
+    gpio_set_level(TFT_RESET, 1); wait_ms(5);
+    gpio_set_level(TFT_RESET, 0); wait_ms(20);
+    gpio_set_level(TFT_RESET, 1); wait_ms(150);
+
+    static const uint8_t tn_commands[][17] = {
+        {0xef, 3, 0x03, 0x80, 0x02}, {0xcf, 3, 0x00, 0xc1, 0x30},
+        {0xed, 4, 0x64, 0x03, 0x12, 0x81}, {0xe8, 3, 0x85, 0x00, 0x78},
+        {0xcb, 5, 0x39, 0x2c, 0x00, 0x34, 0x02}, {0xf7, 1, 0x20},
+        {0xea, 2, 0x00, 0x00}, {0xc0, 1, 0x23}, {0xc1, 1, 0x10},
+        {0xc5, 2, 0x3e, 0x28}, {0xc7, 1, 0x86}, {0xb1, 2, 0x00, 0x13},
+        {0xf2, 1, 0x00}, {0x26, 1, 0x01},
+        {0xe0, 15, 0x0f, 0x31, 0x2b, 0x0c, 0x0e, 0x08, 0x4e, 0xf1,
+                   0x37, 0x07, 0x10, 0x03, 0x0e, 0x09, 0x00},
+        {0xe1, 15, 0x00, 0x0e, 0x14, 0x03, 0x11, 0x07, 0x31, 0xc1,
+                   0x48, 0x08, 0x0f, 0x0c, 0x31, 0x36, 0x0f},
+    };
+    static const uint8_t ips_commands[][17] = {
+        {0xc8, 3, 0xff, 0x93, 0x42}, {0xc0, 2, 0x12, 0x12},
+        {0xc1, 1, 0x03}, {0xb0, 1, 0xe0}, {0xf6, 3, 0x00, 0x01, 0x01},
+        {0xe0, 15, 0x00, 0x0c, 0x11, 0x04, 0x11, 0x08, 0x37, 0x89,
+                   0x4c, 0x06, 0x0c, 0x0a, 0x2e, 0x34, 0x0f},
+        {0xe1, 15, 0x00, 0x0b, 0x11, 0x05, 0x13, 0x09, 0x33, 0x67,
+                   0x48, 0x07, 0x0e, 0x0b, 0x2e, 0x33, 0x0f},
+    };
+    const uint8_t (*commands)[17] = ips ? ips_commands : tn_commands;
+    size_t count = ips ? sizeof(ips_commands) / sizeof(ips_commands[0]) :
+                         sizeof(tn_commands) / sizeof(tn_commands[0]);
+    for (size_t i = 0; i < count; i++)
+        command(commands[i][0], commands[i] + 2, commands[i][1]);
+    /* Official M5Stack rotation 1: landscape, buttons below, BGR order. */
+    const uint8_t orientation = 0x08, format = 0x55, function[] = {0x08, 0x82, 0x27};
+    command(CMD_MADCTL, &orientation, 1);
+    command(CMD_COLMOD, &format, 1);
+    command(0xb6, function, sizeof(function));
+    command(ips ? 0x21 : CMD_INVOFF, NULL, 0);
+    command(CMD_SLPOUT, NULL, 0); wait_ms(120);
+    command(CMD_DISPON, NULL, 0); wait_ms(100);
+}
+
+#elif !defined(BOARD_FOLOTOY)
 /* Init sequence for black-tab modules, as used by Adafruit_ST7735 (INITR_BLACKTAB). */
 static void configure_panel(void)
 {
@@ -141,12 +194,12 @@ esp_err_t lcd_panel_init(void)
     ESP_RETURN_ON_ERROR(spi_bus_add_device(SPI_HOST_ID, &device, &spi), TAG, "spi device");
 
     configure_panel();
-#ifdef BOARD_FOLOTOY
+#if BOARD_HAS_BRIGHTNESS
     /* Clear the full panel including the margins outside the viewport. */
     static uint16_t black[PANEL_WIDTH];
     set_window(0, 0, PANEL_WIDTH, PANEL_HEIGHT);
     for (int y = 0; y < PANEL_HEIGHT; y++) send(true, black, sizeof(black));
-    /* 5 kHz, 10-bit PWM, as FoloToy's BSP; timer 0 stays free for a buzzer. */
+    /* Timer/channel 1 leave timer/channel 0 free for speaker or buzzer. */
     ledc_timer_config_t timer = {.speed_mode = LEDC_LOW_SPEED_MODE, .duty_resolution = LEDC_TIMER_10_BIT,
         .timer_num = LEDC_TIMER_1, .freq_hz = 5000, .clk_cfg = LEDC_AUTO_CLK};
     ESP_RETURN_ON_ERROR(ledc_timer_config(&timer), TAG, "backlight timer");
@@ -159,7 +212,7 @@ esp_err_t lcd_panel_init(void)
 
 void lcd_panel_set_brightness(uint8_t percent)
 {
-#ifdef BOARD_FOLOTOY
+#if BOARD_HAS_BRIGHTNESS
     if (percent < 1) percent = 1;
     if (percent > 100) percent = 100;
     ledc_set_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_1, 1023u * percent / 100);
@@ -172,7 +225,7 @@ void lcd_panel_set_brightness(uint8_t percent)
 void lcd_panel_write_rows(int y, int rows, const uint16_t *pixels)
 {
     if (rows <= 0) return;
-#ifdef BOARD_FOLOTOY
+#if DISPLAY_SCALE > 1
     /* Exact 2x2 blocks, matching the integer expansion in tinymenu's demo.
        Partial refreshes address whole source rows without fractional edges. */
     static uint16_t strip[PANEL_WIDTH * DISPLAY_SCALE];
