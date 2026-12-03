@@ -40,7 +40,7 @@ int ui_menu_move(int selected, int count, int delta)
     return next < 0 ? 0 : next >= count ? count - 1 : next;
 }
 
-void ui_menu(int y, int height, int count, int selected, tm_option *options)
+tm_list_range ui_menu_with_viewport(int y, int height, int count, int selected, tm_option *options)
 {
     static uint8_t buffer[LCD_WIDTH * ((LCD_HEIGHT + 7) / 8)];
     static tm_ui ui;
@@ -50,7 +50,8 @@ void ui_menu(int y, int height, int count, int selected, tm_option *options)
     static uint32_t last;
     static unsigned revision;
     uint32_t now = hardware_millis();
-    if (count <= 0 || count > 255 || height <= 0 || height > LCD_HEIGHT - y) return;
+    if (count <= 0 || count > 255 || height <= 0 || height > LCD_HEIGHT - y)
+        return (tm_list_range){0};
     for (int i = 0; i < count; i++) options[i].order = i;
     if (previous != options || previous_height != height || previous_count != count) {
         ui_context_init(&ui, buffer, height);
@@ -72,6 +73,12 @@ void ui_menu(int y, int height, int count, int selected, tm_option *options)
     tm_ui_proc(&ui, now - last > UINT16_MAX ? UINT16_MAX : now - last);
     last = now;
     ui_bitmap(&ui.fb, y);
+    return tm_list_page_visible_range(&list);
+}
+
+void ui_menu(int y, int height, int count, int selected, tm_option *options)
+{
+    ui_menu_with_viewport(y, height, count, selected, options);
 }
 
 void ui_status_line(int y, uint16_t dot, const char *text)

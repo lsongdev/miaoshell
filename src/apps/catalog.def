@@ -21,5 +21,6 @@ APP(files_app, files_icon)
 #endif
 APP(kimi_app, kimi_icon)
 APP(codex_app, codex_icon)
+APP(obd_app, obd_icon)
 APP(settings_app, demo_icons[4])
 APP(about_app, demo_icons[5])

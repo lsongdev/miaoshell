@@ -161,7 +161,21 @@ int main(int argc, char **argv) {
     key(KEY_B,false); key(KEY_RIGHT,false); key(KEY_RIGHT,false);
     key(KEY_RIGHT,false);
     key(KEY_RIGHT,false);
-    key(KEY_A,false); /* Home -> Settings, after Kimi Code and before About */
+    key(KEY_A,false); /* Home -> OBD */
+    snapshot("obd-default-setup");
+    key(KEY_DOWN,false); key(KEY_DOWN,false);
+    key(KEY_A,false); /* Connect with the simulator defaults. */
+    assert(obd_started && !strcmp(obd_target.host,"192.168.2.111") && obd_target.port==35000);
+    snapshot("obd-connecting");
+    key(KEY_UP,false); key(KEY_A,false); /* Cancel remains selected while connecting. */
+    assert(!obd_started);
+    key(KEY_UP,false); key(KEY_UP,false);
+    key(KEY_A,false); /* Edit the adapter host. */
+    key(KEY_A,false); /* Append 'a'. */
+    key(KEY_UP,false); key(KEY_LEFT,false); key(KEY_A,false);
+    assert(!strcmp(stored_obd_endpoint.host,"192.168.2.111a") && stored_obd_endpoint.port==35000);
+    key(KEY_B,false); key(KEY_RIGHT,false);
+    key(KEY_A,false); /* Home -> Settings */
     snapshot("appearance");
     key(KEY_A,false); /* First row: Animate off */
     assert(!appearance_params()->style.animate && stored_size && stored[0]==2);

@@ -116,4 +116,4 @@ static void draw(void)
     rows[TOKEN] = (tm_option){.text = "Token", .kind = TM_OPTION_TEXT, .content = form.token[0] ? "********" : "(none)"};
     ui_menu(UI_LIST_Y, LCD_HEIGHT - UI_LIST_Y, ITEM_COUNT, selected, rows);
 }
-const app_t kimi_app = {.title = "Kimi Code", .init = init, .enter = enter, .tick = tick, .input = input, .draw = draw};
+const app_t kimi_app = {.title = "Kimi", .init = init, .enter = enter, .tick = tick, .input = input, .draw = draw};

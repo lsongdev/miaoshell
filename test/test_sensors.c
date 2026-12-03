@@ -15,7 +15,6 @@ static unsigned reads, revision=1, applied;
 static bool requested_temperature;
 static sensor_reading_t reading;
 static tm_ui *context;
-static bool error_menu;
 static const char *output_dir;
 uint32_t hardware_millis(void) { return now; }
 sensor_reading_t sensor_read(bool thermistor) { requested_temperature=thermistor; reads++; return reading; }
@@ -25,14 +24,14 @@ static void flush(const tm_fb *fb,int16_t first,int16_t end,void *user) { (void)
 void ui_context_init(tm_ui *ui,uint8_t *buffer,int height) {
     context=ui; tm_ui_init(ui,buffer,LCD_WIDTH,height,flush,NULL);
 }
-void ui_bitmap(const tm_fb *fb,int y) { assert(fb==&context->fb && y==0); error_menu=false; }
-void ui_menu(int y,int height,int count,int selected,tm_option *options) {
-    assert(y==UI_LIST_Y && height==LCD_HEIGHT && count==2 && selected==0);
-    assert(strstr(options[0].text,"unavailable") && !strcmp(options[1].text,"Sensor out of range"));
-    error_menu=true;
-}
+void ui_bitmap(const tm_fb *fb,int y) { assert(fb==&context->fb && y==0); }
 static tm_wave_data *wave(void) { return ((tm_wave_page*)context->current_page)->waves; }
 static int latest(void) { tm_wave_data *w=wave(); return w->data[(w->idx_tail+w->depth-1)%w->depth]; }
+static bool latest_gap(void) {
+    tm_wave_data *w=wave();
+    unsigned index=(w->idx_tail+w->depth-1)%w->depth;
+    return (w->gap_bits[index/8] & (1u << (index%8))) != 0;
+}
 static void draw(const app_t *app) { now+=10; app->draw(); }
 static void settle(const app_t *app) { for(int i=0;i<80;i++) draw(app); }
 static void snapshot(const char *name) {
@@ -59,12 +58,12 @@ int main(int argc,char **argv) {
     }
     assert((wave()->idx_tail+wave()->depth-wave()->idx_head)%wave()->depth==319);
     snapshot("light-curve");
-    light_app.input(KEY_A); draw(&light_app); assert(wave()->stopped);
+    light_app.input(KEY_A); draw(&light_app); assert(!wave()->following);
     unsigned previous_reads=reads; uint16_t tail=wave()->idx_tail, shown=wave()->idx_show_tail;
-    now+=2000; light_app.tick(now); assert(reads==previous_reads && wave()->idx_tail==tail);
+    now+=2000; light_app.tick(now); assert(reads==previous_reads+1 && wave()->idx_tail!=tail && wave()->idx_show_tail==shown);
     light_app.input(KEY_LEFT); draw(&light_app); assert(wave()->idx_show_tail!=shown);
-    light_app.input(KEY_A); draw(&light_app); assert(!wave()->stopped);
-    now+=250; light_app.tick(now); assert(reads==previous_reads+1);
+    light_app.input(KEY_A); draw(&light_app); assert(wave()->following);
+    now+=250; light_app.tick(now); assert(reads==previous_reads+2);
     assert(!light_app.input(KEY_B));
     thermometer_app.enter(); assert(requested_temperature && latest()==252 && wave()->decimals==TM_DECIMALS_1);
     settle(&thermometer_app);
@@ -73,12 +72,12 @@ int main(int argc,char **argv) {
     }
     assert(wave()->fixed_min==wave()->fixed_max); snapshot("temperature-curve");
     reading.celsius=-12.35f; now+=250; thermometer_app.tick(now); assert(latest()==-124);
-    reading.celsius=NAN; now+=250; thermometer_app.tick(now); thermometer_app.draw(); assert(error_menu);
+    reading.celsius=NAN; now+=250; thermometer_app.tick(now); thermometer_app.draw(); assert(latest_gap());
     assert(!thermometer_app.input(KEY_B));
-    reading.celsius=INFINITY; now+=250; thermometer_app.tick(now); thermometer_app.draw(); assert(error_menu);
-    reading.celsius=126; now+=250; thermometer_app.tick(now); thermometer_app.draw(); assert(error_menu);
+    reading.celsius=INFINITY; now+=250; thermometer_app.tick(now); thermometer_app.draw(); assert(latest_gap());
+    reading.celsius=126; now+=250; thermometer_app.tick(now); thermometer_app.draw(); assert(latest_gap());
     reading.celsius=20.1f; now+=250; thermometer_app.tick(now); settle(&thermometer_app);
-    assert(!error_menu && latest()==201 && wave()->idx_head==0 && wave()->idx_tail==1);
+    assert(!latest_gap() && latest()==201 && wave()->idx_head==0 && wave()->idx_tail>1);
     revision++; thermometer_app.draw(); assert(applied==1);
     /* Sensor apps share storage but restore their own sensor when resumed. */
     light_app.resume();

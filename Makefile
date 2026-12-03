@@ -45,6 +45,9 @@ UI_SOURCES = \
     src/apps/settings/app.c \
     src/apps/wifi/app.c \
     src/apps/mqtt/app.c \
+    src/apps/obd/app.c \
+    src/apps/obd/history.c \
+    src/apps/obd/obd_protocol.c \
     src/apps/clock/app.c \
     src/apps/timer/app.c \
     src/apps/stopwatch/app.c \
@@ -91,7 +94,7 @@ monitor: ## Open the serial monitor
 
 flash-monitor: flash monitor ## Upload, then open the serial monitor
 
-test: test-kimi test-codex ## Run host logic and UI rendering tests
+test: test-kimi test-codex test-obd ## Run host logic and UI rendering tests
 	@mkdir -p "$(BUILD_DIR)"
 	$(CC) -Isrc -I../tinybutton/src -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined $(TEST_SOURCES) -lm -o "$(BUILD_DIR)/logic-tests"
 	"$(BUILD_DIR)/logic-tests"
@@ -144,6 +147,12 @@ test-core-panel: ## Simulate Core TN/IPS panel, shared SPI and partial refreshes
 	$(CC) $(HOST_CFLAGS) -Itest/host/panel -Itest/host -Isrc -DBOARD_M5STACK_CORE=1 test/test_core_panel.c src/hal/spi_bus.c src/hal/display/lcd_panel.c -o "$(BUILD_DIR)/core-panel-tests"
 	"$(BUILD_DIR)/core-panel-tests" tn
 	"$(BUILD_DIR)/core-panel-tests" ips
+
+.PHONY: test-obd
+test-obd: ## Test OBD payloads, decoding and endpoint validation
+	@mkdir -p "$(BUILD_DIR)"
+	$(CC) $(HOST_CFLAGS) -Isrc/apps/obd test/test_obd_protocol.c src/apps/obd/obd_protocol.c -lm -o "$(BUILD_DIR)/obd-tests"
+	"$(BUILD_DIR)/obd-tests"
 
 .PHONY: test-kimi
 test-kimi: ## Test Kimi billing parsing and app interactions

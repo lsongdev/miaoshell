@@ -6,6 +6,7 @@
 #include "apps/registry.h"
 #include "apps/kimi/client.h"
 #include "apps/codex/client.h"
+#include "apps/obd/client.h"
 #include "ui/shell.h"
 #include "ui/network.h"
 #include "ui/appearance.h"
@@ -20,15 +21,29 @@
 static unsigned char stored[256];
 static size_t stored_size;
 static bool fail_save;
+static obd_endpoint_t stored_obd_endpoint;
 esp_err_t nvs_open(const char *name, int mode, nvs_handle_t *handle) {
+    if (!strcmp(name,"obd")) { *handle=2; return ESP_OK; }
     assert(!strcmp(name,"appearance")); (void)mode; *handle=1; return ESP_OK;
 }
 esp_err_t nvs_get_blob(nvs_handle_t handle, const char *key, void *data, size_t *size) {
+    if (handle==2) {
+        assert(!strcmp(key,"endpoint"));
+        if (!stored_obd_endpoint.port || *size < sizeof(stored_obd_endpoint)) return 1;
+        memcpy(data,&stored_obd_endpoint,sizeof(stored_obd_endpoint)); *size=sizeof(stored_obd_endpoint);
+        return ESP_OK;
+    }
     (void)handle; assert(!strcmp(key,"style"));
     if (!stored_size || *size < stored_size) return 1;
     memcpy(data,stored,stored_size); *size=stored_size; return ESP_OK;
 }
 esp_err_t nvs_set_blob(nvs_handle_t handle, const char *key, const void *data, size_t size) {
+    if (handle==2) {
+        assert(!strcmp(key,"endpoint") && size==sizeof(stored_obd_endpoint));
+        if (fail_save) return 1;
+        memcpy(&stored_obd_endpoint,data,size);
+        return ESP_OK;
+    }
     (void)handle; assert(!strcmp(key,"style") && size<=sizeof(stored));
     if (fail_save) return 1;
     memcpy(stored,data,size); stored_size=size; return ESP_OK;
@@ -58,6 +73,24 @@ static char result[129];
 static wifi_snapshot_t service_wifi;
 static unsigned scans, mqtt_connects, mqtt_publishes;
 static mqtt_snapshot_t service_mqtt;
+static obd_snapshot_t service_obd;
+static obd_endpoint_t obd_target;
+static bool obd_started, obd_online;
+static obd_watch_t obd_watching;
+bool obd_client_start(const obd_endpoint_t *endpoint, bool online) {
+    obd_target=*endpoint;
+    obd_started=true;
+    obd_online=online;
+    obd_watching=(obd_watch_t){0};
+    service_obd=(obd_snapshot_t){.status=OBD_CONNECTING};
+    return true;
+}
+void obd_client_stop(void) { obd_started=false; obd_watching=(obd_watch_t){0}; }
+void obd_client_watch(bool online, const obd_watch_t *watch) {
+    obd_online=online;
+    obd_watching=watch ? *watch : (obd_watch_t){0};
+}
+void obd_client_snapshot(obd_snapshot_t *out) { *out=service_obd; }
 static unsigned timer_alerts;
 static bool alert_sounding;
 static uint32_t alert_time;

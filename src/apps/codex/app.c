@@ -139,4 +139,4 @@ static void draw(void)
     }
     ui_menu(UI_LIST_Y, LCD_HEIGHT - UI_LIST_Y, count, cursor, shown);
 }
-const app_t codex_app = {.title = "Codex Usage", .init = init, .enter = enter, .tick = tick, .input = input, .draw = draw};
+const app_t codex_app = {.title = "Codex", .init = init, .enter = enter, .tick = tick, .input = input, .draw = draw};

@@ -14,6 +14,9 @@ void ui_toast(const char *message);
 void ui_context_init(tm_ui *ui, uint8_t *buffer, int height);
 int ui_menu_move(int selected, int count, int delta);
 void ui_menu(int y, int height, int count, int selected, tm_option *options);
+/* Half-open range of rows intersecting the last rendered list viewport.
+   The range is empty during the entry animation. */
+tm_list_range ui_menu_with_viewport(int y, int height, int count, int selected, tm_option *options);
 void ui_bitmap(const tm_fb *fb, int y);
 
 /* Coloured dot followed by a line of text, for connection state headers. */

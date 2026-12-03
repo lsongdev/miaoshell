@@ -59,7 +59,7 @@ ESP-IDF 类型仍保留在 HAL 和相关服务接口中。通用应用契约已�
 
 Snake 与 2048 分别拥有自己的应用状态，通过 `apps/shared/game_feedback.*` 复用 NVS 最高分和短音反馈。Light 与 Temp 分别提供应用入口，通过 `apps/shared/sensor_view.*` 复用一份曲线工作区；重新进入或从子应用恢复时重新采样，避免恢复成另一传感器的曲线。
 
-Kimi Code 与 Codex Usage 各自的 `client.*` 独占该应用的 NVS 凭据和 HTTP 协议，按需创建单次 FreeRTOS worker，完成后释放 TLS／响应缓冲和任务。UI 通过加锁快照读取结果，不直接访问 HTTP；同一时刻只接受一个请求，Token 变更时递增代次以丢弃旧账户结果。各自的 `usage.*` 使用 SDK cJSON 解析配额与重置时间，主机测试链接系统 cJSON。供应商协议没有放进通用服务层。两个应用通过 `shared/usage_http.*` 复用有界 HTTPS 响应接收、证书校验与错误处理，通过 `shared/usage_view.*` 复用倒计时显示；共享接口显式接收请求、解析回调和调用上下文，不持有供应商状态。
+Kimi 与 Codex 各自的 `client.*` 独占该应用的 NVS 凭据和 HTTP 协议，按需创建单次 FreeRTOS worker，完成后释放 TLS／响应缓冲和任务。UI 通过加锁快照读取结果，不直接访问 HTTP；同一时刻只接受一个请求，Token 变更时递增代次以丢弃旧账户结果。各自的 `usage.*` 使用 SDK cJSON 解析配额与重置时间，主机测试链接系统 cJSON。供应商协议没有放进通用服务层。两个应用通过 `shared/usage_http.*` 复用有界 HTTPS 响应接收、证书校验与错误处理，通过 `shared/usage_view.*` 复用倒计时显示；共享接口显式接收请求、解析回调和调用上下文，不持有供应商状态。
 
 文本编辑器的最大容量为 2048 字节，以容纳访问令牌；Wi-Fi、MQTT 等调用方继续传入各字段的实际长度限制。
 
