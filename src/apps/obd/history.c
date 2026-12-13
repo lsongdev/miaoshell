@@ -165,7 +165,7 @@ void obd_history_draw(unsigned metric, unsigned precision, const char *name, con
     display_text(WaveColumns - display_text_width("Now", 1), LCD_HEIGHT - DISPLAY_CHAR_HEIGHT,
                  COLOR_TEXT, 1, "Now");
     if (exponent) {
-        char scale[10];
+        char scale[16];
         if (metric == RPM) snprintf(scale, sizeof(scale), "krpm");
         else snprintf(scale, sizeof(scale), "x1e%u", exponent);
         display_text(LCD_WIDTH - display_text_width(scale, 1), LCD_HEIGHT - DISPLAY_CHAR_HEIGHT,
