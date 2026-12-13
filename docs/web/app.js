@@ -85,38 +85,62 @@ function App() {
     }
   }
 
+  const date = release?.tag.split('-')[1].replace(/^(\d{4})(\d{2})(\d{2})$/, '$1.$2.$3');
+
   return html`
-    <header class="top">
-      <a class="wordmark" href="./"><span class="mark" aria-hidden="true">M</span> MiaoShell</a>
-      <nav aria-label="项目导航"><a href="${repo}">源码 ↗</a><a href="${repo}/releases">Releases ↗</a></nav>
+    <header class="masthead">
+      <a class="brand" href="./">
+        <svg aria-hidden="true" width="30" height="30" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="currentColor"/><path d="m8 23 1-13 7 6 7-6 1 13M13 21h.1m6 0h.1" fill="none" stroke="white" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>MiaoShell</span>
+      </a>
+      <nav aria-label="项目导航"><a href="${repo}">GitHub <span aria-hidden="true">↗</span></a></nav>
     </header>
-    <section class="hero">
-      <div><p class="eyebrow">ESP32 · 小屏应用平台</p>
-      <h1>小屏幕，<br />有自己的桌面。</h1>
-      <p>MiaoShell 让按键设备运行 Wi-Fi 工具、传感器、时钟和小游戏。</p>
-      <a href="#flash" class="button primary">升级设备 ↓</a></div>
-      <div class="device" aria-hidden="true"><div class="screen"><small>MIAOSHELL</small><div>‹ ◈ ›</div><small>Wi-Fi &nbsp; · &nbsp; Clock</small></div><div class="keys">✚ <span>• •</span></div></div>
+
+    <section class="intro" aria-labelledby="title">
+      <p class="eyebrow"><span></span> ESP32 固件中心</p>
+      <h1 id="title">给小屏设备刷个新版本。</h1>
+      <p class="intro-copy">MiaoShell 为按键设备提供桌面、联网工具、时钟和小游戏。</p>
     </section>
-    <section id="flash" class="flasher" aria-labelledby="flash-title">
-      <div class="section-head"><div><p class="eyebrow">FIRMWARE UPDATE</p><h2 id="flash-title">网页刷机</h2></div>
-        ${release && html`<a class="version" href="${repo}/releases/tag/${release.tag}">${release.tag} ↗</a>`}</div>
-      <p>给已安装 MiaoShell 的设备升级。只写应用分区，不擦除整片 Flash；空白设备首次安装请使用 <a href="${repo}#构建与烧录">PlatformIO</a>。</p>
-      <label for="board">选择设备型号</label>
-      <select id="board" class="select" value=${id} disabled=${busy} onChange=${event => { setId(event.currentTarget.value); setStatus({ kind: 'idle' }); }}>
-        <option value="">请选择你的设备</option>
-        ${Object.entries(boards).map(([key, value]) => html`<option key=${key} value=${key}>${value.name} · ${value.chip}</option>`)}
-      </select>
-      <p class="hint">同一芯片可对应多个型号，网页无法辨别外壳或板型，请核对设备名称。</p>
-      <div class="actions">
-        <button class="button primary" type="button" disabled=${!asset || !available || busy} onClick=${flash}>${busy ? '刷机进行中…' : '连接并升级'}</button>
-        ${asset && html`<a href="${new URL(asset.name, catalogUrl).href}" download>${'下载 .bin · ' + (asset.size / 1048576).toFixed(2) + ' MiB'}</a>`}
+
+    <section class="flasher" aria-labelledby="flash-title">
+      <div class="flash-main">
+        <div class="flash-heading">
+          <h2 id="flash-title">网页刷机</h2>
+          ${release && html`<a class="release" href="${repo}/releases/tag/${release.tag}" title="${release.tag}">${date} <span aria-hidden="true">↗</span></a>`}
+        </div>
+        <p class="lead">选择设备型号，升级已安装的 MiaoShell。</p>
+        <label for="board">设备型号</label>
+        <select id="board" class="select" value=${id} disabled=${busy} onChange=${event => { setId(event.currentTarget.value); setStatus({ kind: 'idle' }); }}>
+          <option value="">请选择你的设备</option>
+          ${Object.entries(boards).map(([key, value]) => html`<option key=${key} value=${key}>${value.name} · ${value.chip}</option>`)}
+        </select>
+        <div class="actions">
+          ${available && html`<button class="button flash-action" type="button" disabled=${!asset || busy} onClick=${flash}>${busy ? '刷机进行中…' : '连接并升级'}</button>`}
+          ${asset
+            ? html`<a class=${available ? 'download' : 'button flash-action'} href="${new URL(asset.name, catalogUrl).href}" download>${'下载 .bin · ' + (asset.size / 1048576).toFixed(2) + ' MiB'}</a>`
+            : available
+              ? html`<span class="download-hint">选好型号即可下载</span>`
+              : html`<button class="button flash-action" type="button" disabled>下载固件</button>`}
+        </div>
+        ${!available && html`<p class="hint">这个浏览器不能刷机。可先下载固件，或在电脑上用 Chrome / Edge 打开。</p>`}
+        ${catalogError && html`<p class="hint" role="alert">${catalogError} <button class="button" type="button" onClick=${load}>重试</button></p>`}
+        ${status.text && html`<p class=${'status ' + status.kind} role="status">${status.text}</p>`}
+        ${status.percent != null && html`<progress aria-label="固件写入进度" max="100" value=${status.percent}></progress>`}
       </div>
-      ${!available && html`<p class="hint">网页刷机请在电脑上用 Chrome 或 Edge 打开本站的 HTTPS 地址。手机仍可下载固件。</p>`}
-      ${catalogError && html`<p class="hint" role="alert">${catalogError} <button class="button" type="button" onClick=${load}>重试</button></p>`}
-      ${status.text && html`<p class=${'status ' + status.kind} role="status">${status.text}</p>`}
-      ${status.percent != null && html`<progress aria-label="固件写入进度" max="100" value=${status.percent}></progress>`}
+
+      <aside class="flash-guide" aria-labelledby="guide-title">
+        <h3 id="guide-title">刷机前</h3>
+        <ol>
+          <li><span>01</span>核对板型，同款芯片不代表同一款板。</li>
+          <li><span>02</span>用 USB 数据线连接，写入时不要拔线。</li>
+        </ol>
+        <p>仅更新应用分区，不整片擦除。空白设备请用 <a href="${repo}#构建与烧录">PlatformIO</a> 首次安装。</p>
+      </aside>
     </section>
-    <footer>USB 数据线 · 固件来源：<a href="${repo}/releases">MiaoShell Releases</a></footer>
+
+    <footer><span>MiaoShell · ESP32</span><a href="${repo}/releases">查看所有版本 ↗</a></footer>
   `;
 }
-render(html`<${App} />`, document.getElementById('app'));
+const root = document.getElementById('app');
+root.replaceChildren();
+render(html`<${App} />`, root);
