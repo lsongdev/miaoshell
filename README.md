@@ -4,6 +4,12 @@
 
 保留 PlatformIO / Arduino-ESP32 框架和现有 FreeRTOS。业务逻辑、屏幕驱动、Wi-Fi 和 MQTT 服务使用 C；菜单使用相邻的 tinymenu C 库，按键使用 tinybutton C 状态机。main.cpp 负责 Arduino 入口、启动顺序、主循环和串口桥接；原版 M5StickC 的显示和 AXP192 初始化通过独立 C++ HAL 调用官方库。结构与扩展约定见 [架构说明](docs/architecture.md)。ST7735 位图字体的 BSD 授权见 LICENSE.font。
 
+## 网页刷机
+
+打开 [MiaoShell 网页刷机](https://lsong.org/miaoshell/)。选择实际板型，用桌面版 Chrome 或 Edge 连接 USB 串口。网页会使用仓库最新已发布的 Release，检查固件 SHA-256、芯片和设备分区，再写入并校验应用镜像；不整片擦除，也不改分区表。
+
+Release 的 `.bin` 只有应用分区。尚未安装 MiaoShell、分区不匹配或启动槽位不是串口安装的默认值时，请按下文使用 PlatformIO。网站只打包指定网页文件和五个经过 Release 校验的固件，可用 `python3 scripts/prepare-pages.py _site` 本地复现。
+
 ## 菜单与按键
 
 开机先显示启动画面和固件版本。主页参考 tinymenu 的 XiaoMiao demo：30×30 图标横向排列，方向键切换，A 进入。MQTT 和 Morse 分别使用消息分发节点和电键图标。Snake、2048 是独立应用；Settings 和 About 固定排在应用列表最后两项。主页和应用使用整个屏幕，不显示顶部状态栏或常驻按键提示；时间在 Clock 应用中查看。操作反馈在屏幕底部临时显示 3 秒。短按 B 返回；应用中长按 B 约 800 ms 回主页。文本编辑中短按 B 取消并丢弃修改，长按 B 退出应用回主页。MQTT 正在运行时，在 MQTT 页面长按 B 取消连接／断开会话；已连接时也可选择 `Disconnect`。

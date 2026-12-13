@@ -3,7 +3,17 @@ name: PlatformIO CI
 permissions:
   contents: write
 
-on: [push]
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths-ignore:
+      - 'docs/**'
+      - README.md
+      - scripts/prepare-pages.py
+      - test/web-firmware.test.mjs
+      - .github/workflows/pages.yml
+      - .github/workflows/build.yml
 
 jobs:
   build:
