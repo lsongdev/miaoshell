@@ -35,4 +35,5 @@
 #define THERMISTOR_SERIES 10000.0f
 #define THERMISTOR_R25 10000.0f
 #define THERMISTOR_BETA 3950.0f
-#define THERMISTOR_TO_GROUND true
+/* Schematic: VCC -> R15 (NTC) -> GPIO39 -> R14 (10k) -> GND. */
+#define THERMISTOR_TO_GROUND false

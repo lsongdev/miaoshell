@@ -4,6 +4,7 @@
 #include "services/wifi_policy.h"
 #include "ui/input.h"
 #include "hal/sensor_math.h"
+#include "boards/xiaomiao.h"
 #include "apps/morse/morse.h"
 #include "apps/timer/countdown.h"
 #include "apps/stopwatch/stopwatch.h"
@@ -212,6 +213,13 @@ static void sensor_math(void) {
     assert(sensor_thermistor_c(1,3.3f,10000,10000,3950,false)<25);
     assert(isnan(sensor_thermistor_c(0,3.3f,10000,10000,3950,true)));
     assert(isnan(sensor_thermistor_c(3.3f,3.3f,10000,10000,3950,true)));
+    // GPIO39 sees the voltage across the 10k pull-down, not the NTC.
+    // At about 10°C it sees 1.10 V; at about 40°C it sees 2.16 V.
+    const float cold = sensor_thermistor_c(1.10f, ADC_REFERENCE, THERMISTOR_SERIES,
+        THERMISTOR_R25, THERMISTOR_BETA, THERMISTOR_TO_GROUND);
+    const float hot = sensor_thermistor_c(2.16f, ADC_REFERENCE, THERMISTOR_SERIES,
+        THERMISTOR_R25, THERMISTOR_BETA, THERMISTOR_TO_GROUND);
+    assert(fabsf(cold - 10.0f) < 1.0f && fabsf(hot - 40.0f) < 1.0f);
     assert(fabsf(sensor_heading(0,-1)-270)<0.01f);
     assert(isnan(sensor_heading(0,0)) && isnan(sensor_heading(NAN,1)));
     assert(sensor_heading(1,-1e-9f)<360);
