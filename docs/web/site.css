@@ -53,3 +53,11 @@ footer { justify-content: space-between; padding-block: 1.25rem 1.75rem; }
   .flasher { grid-template-columns: 1fr; }
   .flash-guide { border-left: 0; border-top: 1px solid var(--line); }
 }
+
+.flash-main .erase-choice {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  margin-top: .75rem;
+}
+.flash-main .erase-choice input { margin: 0; accent-color: currentColor; }

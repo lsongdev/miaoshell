@@ -1,5 +1,5 @@
 import { html, render, useEffect, useRef, useState } from 'https://lsong.org/scripts/react/index.js';
-import { appOffset, boards, checkDevice, checkImage, checkInstallDevice, checkInstallKit, parseCatalog } from './firmware.mjs?v=full-install';
+import { appOffset, boards, checkDevice, checkImage, checkInstallDevice, checkInstallKit, parseCatalog } from './firmware.mjs?v=erase-option';
 
 const repo = 'https://github.com/lsongdev/miaoshell';
 const catalogUrl = new URL('../firmware/', import.meta.url);
@@ -8,6 +8,7 @@ const available = window.isSecureContext && !!navigator.serial;
 function App() {
   const [id, setId] = useState('');
   const [mode, setMode] = useState('upgrade');
+  const [erase, setErase] = useState(false);
   const [release, setRelease] = useState(null);
   const [catalogError, setCatalogError] = useState('');
   const [status, setStatus] = useState({ kind: 'idle' });
@@ -15,6 +16,7 @@ function App() {
   const flashing = useRef(false);
   const board = boards[id];
   const asset = release?.assets[id];
+  const canErase = !!(asset?.install && board && !board.preserveFactoryIdentity);
 
   async function load() {
     setCatalogError('');
@@ -30,8 +32,10 @@ function App() {
 
   async function flash() {
     const full = mode === 'install';
+    const eraseAll = full && canErase && erase;
     if (flashing.current || !available || !asset || !board || (full && !asset.install)) return;
     flashing.current = true;
+    setErase(false);
     let transport, loader, port;
     let wrote = false;
     let verified = false;
@@ -61,8 +65,12 @@ function App() {
         const layout = await checkInstallDevice(loader, board, kit.flashKiB);
         const partitionMessage = layout === 'other' ? '设备已有不同的分区表，原固件和设置可能无法恢复。'
           : layout === 'compatible' ? '设备已有相同的分区布局，应用和启动槽位将被覆盖。' : '未检测到现有分区表。';
+        if (eraseAll && loader.IS_STUB !== true) throw Error('设备无法安全执行整片擦除。');
+        const warning = eraseAll
+          ? '已勾选抹掉：会先清空整片闪存，旧固件、设置和文件将永久删除。'
+          : '将覆盖应用、引导程序、分区表和启动数据，不执行整片擦除。';
         const confirmed = window.confirm(
-          `为 ${board.name} 完整安装 MiaoShell？\n\n${partitionMessage}\n将覆盖应用、引导程序、分区表和启动数据，不执行整片擦除。请再次核对实际板型。`);
+          `为 ${board.name} 完整安装 MiaoShell？\n\n${partitionMessage}\n${warning}\n请再次核对实际板型。`);
         if (!confirmed) {
           await loader.after('hard_reset').catch(() => {});
           setStatus({ kind: 'idle', text: '已取消完整安装，未写入。' });
@@ -70,7 +78,7 @@ function App() {
         }
       } else await checkDevice(loader, board);
 
-      setStatus({ kind: 'busy', text: '正在写入，请勿拔线。', percent: 0 });
+      setStatus({ kind: 'busy', text: eraseAll ? '正在抹掉闪存，请勿拔线。' : '正在写入，请勿拔线。', percent: 0 });
       const fileArray = parts.map(({ bytes: part, address }) => {
         let data = '';
         for (let i = 0; i < part.length; i += 8192) data += String.fromCharCode(...part.subarray(i, i + 8192));
@@ -80,7 +88,7 @@ function App() {
       wrote = true;
       await loader.writeFlash({
         fileArray, flashSize: 'keep', flashMode: 'keep',
-        flashFreq: 'keep', eraseAll: false, compress: true,
+        flashFreq: 'keep', eraseAll, compress: true,
         calculateMD5Hash: input => CryptoJS.MD5(CryptoJS.enc.Latin1.parse(input)).toString(),
         reportProgress: (part, written, total) => {
           const alreadySent = parts.slice(0, part).reduce((size, item) => size + item.bytes.length, 0);
@@ -102,7 +110,7 @@ function App() {
       } else {
         if (!wrote && loader?.chip) await loader.after('hard_reset').catch(() => {});
         setStatus({ kind: 'error', text: wrote
-          ? `写入未完成：${detail}。请保持 USB 连接后重试。`
+          ? `写入未完成：${detail}。${eraseAll ? "旧数据可能已抹掉。" : ""}请保持 USB 连接后重试。`
           : `未写入：${detail}。如无法连接，可关闭串口监视器并确认设备已进入刷机模式。` });
       }
     } finally {
@@ -136,16 +144,24 @@ function App() {
         </div>
         <p class="lead">选择设备型号，升级应用或从头安装 MiaoShell。</p>
         <label for="board">设备型号</label>
-        <select id="board" class="select" value=${id} disabled=${busy} onChange=${event => { setId(event.currentTarget.value); setMode('upgrade'); setStatus({ kind: 'idle' }); }}>
+        <select id="board" class="select" value=${id} disabled=${busy} onChange=${event => { setId(event.currentTarget.value); setMode('upgrade'); setErase(false); setStatus({ kind: 'idle' }); }}>
           <option value="">请选择你的设备</option>
           ${Object.entries(boards).map(([key, value]) => html`<option key=${key} value=${key}>${value.name} · ${value.chip}</option>`)}
         </select>
         ${available && html`
           <label for="mode">刷机方式</label>
-          <select id="mode" class="select" value=${mode} disabled=${busy} onChange=${event => { setMode(event.currentTarget.value); setStatus({ kind: 'idle' }); }}>
+          <select id="mode" class="select" value=${mode} disabled=${busy} onChange=${event => { setMode(event.currentTarget.value); setErase(false); setStatus({ kind: 'idle' }); }}>
             <option value="upgrade">仅升级应用（保留分区和启动数据）</option>
             <option value="install" disabled=${!asset?.install}>完整安装（写入引导和分区）</option>
           </select>
+          ${mode === 'install' && canErase && html`
+            <label class="erase-choice">
+              <input type="checkbox" checked=${erase} disabled=${busy} onChange=${event => setErase(event.currentTarget.checked)} aria-describedby="erase-help" />
+              抹掉闪存后再安装
+            </label>
+            <p id="erase-help" class="hint">勾选后会永久清除旧固件、设置和文件。</p>
+          `}
+          ${mode === 'install' && board?.preserveFactoryIdentity && html`<p class="hint">为保留 FoloToy 的设备身份分区，不提供整片抹掉。</p>`}
           ${asset && !asset.install && html`<p class="hint">本版本只提供应用镜像，暂不支持网页完整安装。</p>`}
         `}
         <div class="actions">
@@ -168,7 +184,7 @@ function App() {
           <li><span>01</span>核对板型，同款芯片不代表同一款板。</li>
           <li><span>02</span>用 USB 数据线连接，写入时不要拔线。</li>
         </ol>
-        <p>空白设备选「完整安装」。它会覆盖旧固件和分区表，已有数据可能无法继续使用，但不会整片擦除。</p>
+        <p>空白设备选「完整安装」。默认不整片擦除；需要清空旧设置时才勾选「抹掉闪存后再安装」。</p>
       </aside>
     </section>
 

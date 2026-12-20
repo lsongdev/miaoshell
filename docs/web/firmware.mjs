@@ -1,6 +1,6 @@
 export const boards = {
   xiaomiao: { name: '小喵掌机', chip: 'ESP32' },
-  folotoy: { name: 'FoloToy', chip: 'ESP32-C3' },
+  folotoy: { name: 'FoloToy', chip: 'ESP32-C3', preserveFactoryIdentity: true },
   matrixbit: { name: 'Matrix:bit', chip: 'ESP32' },
   'm5stick-c': { name: 'M5StickC（原版）', chip: 'ESP32' },
   'm5stack-core': { name: 'M5Stack Core（ESP32）', chip: 'ESP32' },
