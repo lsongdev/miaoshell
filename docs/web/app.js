@@ -1,5 +1,5 @@
 import { html, render, useEffect, useRef, useState } from 'https://lsong.org/scripts/react/index.js';
-import { appOffset, boards, checkDevice, checkImage, parseCatalog } from './firmware.mjs';
+import { appOffset, boards, checkDevice, checkImage, checkInstallDevice, checkInstallKit, parseCatalog } from './firmware.mjs?v=full-install';
 
 const repo = 'https://github.com/lsongdev/miaoshell';
 const catalogUrl = new URL('../firmware/', import.meta.url);
@@ -7,6 +7,7 @@ const available = window.isSecureContext && !!navigator.serial;
 
 function App() {
   const [id, setId] = useState('');
+  const [mode, setMode] = useState('upgrade');
   const [release, setRelease] = useState(null);
   const [catalogError, setCatalogError] = useState('');
   const [status, setStatus] = useState({ kind: 'idle' });
@@ -28,7 +29,8 @@ function App() {
   useEffect(() => { void load(); }, []);
 
   async function flash() {
-    if (flashing.current || !available || !asset || !board) return;
+    const full = mode === 'install';
+    if (flashing.current || !available || !asset || !board || (full && !asset.install)) return;
     flashing.current = true;
     let transport, loader, port;
     let wrote = false;
@@ -38,10 +40,14 @@ function App() {
       // Request within the click handler, before any network await.
       port = await navigator.serial.requestPort();
       setStatus({ kind: 'busy', text: '正在下载并校验固件…' });
-      const response = await fetch(new URL(asset.name, catalogUrl), { signal: AbortSignal.timeout(45000) });
-      if (!response.ok) throw Error('固件下载失败，请重试。');
-      const bytes = new Uint8Array(await response.arrayBuffer());
-      await checkImage(bytes, board, asset);
+      async function download(entry) {
+        const response = await fetch(new URL(entry.name, catalogUrl), { signal: AbortSignal.timeout(45000) });
+        if (!response.ok) throw Error('固件下载失败，请重试。');
+        return new Uint8Array(await response.arrayBuffer());
+      }
+      const bytes = await download(asset);
+      const kit = full ? await checkInstallKit(await download(asset.install), id, asset, bytes) : null;
+      if (!kit) await checkImage(bytes, board, asset);
       const [{ ESPLoader, Transport }, { default: CryptoJS }] = await Promise.all([
         import('https://cdn.jsdelivr.net/npm/esptool-js@0.5.7/bundle.js'),
         import('https://cdn.jsdelivr.net/npm/crypto-js@4.2.0/+esm'),
@@ -50,19 +56,39 @@ function App() {
       setStatus({ kind: 'busy', text: '正在检查芯片和设备分区…' });
       loader = new ESPLoader({ transport, baudrate: 115200, terminal: { clean() {}, write() {}, writeLine() {} } });
       await loader.main();
-      await checkDevice(loader, board);
+      const parts = kit?.parts ?? [{ bytes, address: appOffset }];
+      if (kit) {
+        const layout = await checkInstallDevice(loader, board, kit.flashKiB);
+        const partitionMessage = layout === 'other' ? '设备已有不同的分区表，原固件和设置可能无法恢复。'
+          : layout === 'compatible' ? '设备已有相同的分区布局，应用和启动槽位将被覆盖。' : '未检测到现有分区表。';
+        const confirmed = window.confirm(
+          `为 ${board.name} 完整安装 MiaoShell？\n\n${partitionMessage}\n将覆盖应用、引导程序、分区表和启动数据，不执行整片擦除。请再次核对实际板型。`);
+        if (!confirmed) {
+          await loader.after('hard_reset').catch(() => {});
+          setStatus({ kind: 'idle', text: '已取消完整安装，未写入。' });
+          return;
+        }
+      } else await checkDevice(loader, board);
+
       setStatus({ kind: 'busy', text: '正在写入，请勿拔线。', percent: 0 });
-      let data = '';
-      for (let i = 0; i < bytes.length; i += 8192) data += String.fromCharCode(...bytes.subarray(i, i + 8192));
+      const fileArray = parts.map(({ bytes: part, address }) => {
+        let data = '';
+        for (let i = 0; i < part.length; i += 8192) data += String.fromCharCode(...part.subarray(i, i + 8192));
+        return { data, address };
+      });
+      const totalBytes = parts.reduce((size, part) => size + part.bytes.length, 0);
       wrote = true;
       await loader.writeFlash({
-        fileArray: [{ data, address: appOffset }], flashSize: 'keep', flashMode: 'keep',
+        fileArray, flashSize: 'keep', flashMode: 'keep',
         flashFreq: 'keep', eraseAll: false, compress: true,
         calculateMD5Hash: input => CryptoJS.MD5(CryptoJS.enc.Latin1.parse(input)).toString(),
-        reportProgress: (_, written, total) => setStatus({
-          kind: 'busy', text: written >= total ? '正在校验写入…' : '正在写入，请勿拔线。',
-          percent: Math.round(100 * written / total),
-        }),
+        reportProgress: (part, written, total) => {
+          const alreadySent = parts.slice(0, part).reduce((size, item) => size + item.bytes.length, 0);
+          const estimated = alreadySent + parts[part].bytes.length * (total ? Math.min(1, written / total) : 0);
+          setStatus({ kind: 'busy',
+            text: written >= total ? '正在校验写入…' : `正在写入 ${part + 1}/${parts.length}，请勿拔线。`,
+            percent: Math.min(99, Math.round(100 * estimated / totalBytes)) });
+        },
       });
       verified = true;
       await loader.after('hard_reset');
@@ -108,16 +134,24 @@ function App() {
           <h2 id="flash-title">网页刷机</h2>
           ${release && html`<a class="release" href="${repo}/releases/tag/${release.tag}" title="${release.tag}">${date} <span aria-hidden="true">↗</span></a>`}
         </div>
-        <p class="lead">选择设备型号，升级已安装的 MiaoShell。</p>
+        <p class="lead">选择设备型号，升级应用或从头安装 MiaoShell。</p>
         <label for="board">设备型号</label>
-        <select id="board" class="select" value=${id} disabled=${busy} onChange=${event => { setId(event.currentTarget.value); setStatus({ kind: 'idle' }); }}>
+        <select id="board" class="select" value=${id} disabled=${busy} onChange=${event => { setId(event.currentTarget.value); setMode('upgrade'); setStatus({ kind: 'idle' }); }}>
           <option value="">请选择你的设备</option>
           ${Object.entries(boards).map(([key, value]) => html`<option key=${key} value=${key}>${value.name} · ${value.chip}</option>`)}
         </select>
+        ${available && html`
+          <label for="mode">刷机方式</label>
+          <select id="mode" class="select" value=${mode} disabled=${busy} onChange=${event => { setMode(event.currentTarget.value); setStatus({ kind: 'idle' }); }}>
+            <option value="upgrade">仅升级应用（保留分区和启动数据）</option>
+            <option value="install" disabled=${!asset?.install}>完整安装（写入引导和分区）</option>
+          </select>
+          ${asset && !asset.install && html`<p class="hint">本版本只提供应用镜像，暂不支持网页完整安装。</p>`}
+        `}
         <div class="actions">
-          ${available && html`<button class="button flash-action" type="button" disabled=${!asset || busy} onClick=${flash}>${busy ? '刷机进行中…' : '连接并升级'}</button>`}
+          ${available && html`<button class="button flash-action" type="button" disabled=${!asset || busy || (mode === 'install' && !asset.install)} onClick=${flash}>${busy ? '刷机进行中…' : mode === 'install' ? '连接并完整安装' : '连接并升级'}</button>`}
           ${asset
-            ? html`<a class=${available ? 'download' : 'button flash-action'} href="${new URL(asset.name, catalogUrl).href}" download>${'下载 .bin · ' + (asset.size / 1048576).toFixed(2) + ' MiB'}</a>`
+            ? html`<a class=${available ? 'download' : 'button flash-action'} href="${new URL(asset.name, catalogUrl).href}" download>${'下载应用 .bin · ' + (asset.size / 1048576).toFixed(2) + ' MiB'}</a>`
             : available
               ? html`<span class="download-hint">选好型号即可下载</span>`
               : html`<button class="button flash-action" type="button" disabled>下载固件</button>`}
@@ -134,7 +168,7 @@ function App() {
           <li><span>01</span>核对板型，同款芯片不代表同一款板。</li>
           <li><span>02</span>用 USB 数据线连接，写入时不要拔线。</li>
         </ol>
-        <p>仅更新应用分区，不整片擦除。空白设备请用 <a href="${repo}#构建与烧录">PlatformIO</a> 首次安装。</p>
+        <p>空白设备选「完整安装」。它会覆盖旧固件和分区表，已有数据可能无法继续使用，但不会整片擦除。</p>
       </aside>
     </section>
 

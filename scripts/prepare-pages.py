@@ -52,6 +52,22 @@ def main(out):
                 or int.from_bytes(data[12:14], "little") != chip):
                 raise SystemExit(f"Release asset verification failed: {name}")
             assets[board] = dict(name=name, sha256=digest, size=len(data))
+        # Older releases remain available for app-only upgrades. A release
+        # advertising any install kit must supply and verify all five.
+        if any(name.endswith("-flash-kit.json") for name in indexed):
+            for board in BOARDS:
+                name = f"miaoshell-{board}-{date}-flash-kit.json"
+                asset = indexed.get(name)
+                if not asset or not re.fullmatch(r"sha256:[0-9a-f]{64}", asset.get("digest") or ""):
+                    raise SystemExit(f"Release {tag} missing install kit or SHA-256: {name}")
+                if not 0 < asset["size"] <= 65536:
+                    raise SystemExit(f"Invalid install kit size: {name}")
+                gh("release", "download", tag, "--repo", REPO, "--pattern", name, "--dir", str(fw))
+                data = (fw / name).read_bytes()
+                digest = hashlib.sha256(data).hexdigest()
+                if len(data) != asset["size"] or digest != asset["digest"][7:]:
+                    raise SystemExit(f"Install kit verification failed: {name}")
+                assets[board]["install"] = dict(name=name, sha256=digest, size=len(data))
         (fw / "index.json").write_text(json.dumps(dict(tag=tag, assets=assets), indent=2) + "\n")
         (site / ".nojekyll").touch()
         site.rename(out.resolve())

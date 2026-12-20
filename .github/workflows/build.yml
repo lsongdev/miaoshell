@@ -44,7 +44,7 @@ jobs:
           git -C ../tinybutton checkout e733115232fa535daed50a9b701b01c90ed1690b
 
       - name: Build PlatformIO Project
-        run: make build-all
+        run: pio run -e xiaomiao -e folotoy -e matrixbit -e m5stick-c -e m5stack-core -t flash-kit
 
       - name: Install host JSON dependency
         run: sudo apt-get update && sudo apt-get install -y libcjson-dev
@@ -67,8 +67,9 @@ jobs:
           mkdir -p .pio/release
           for TARGET in xiaomiao folotoy matrixbit m5stick-c m5stack-core; do
             cp ".pio/build/$TARGET/firmware.bin" ".pio/release/${PROJECT_NAME}-${TARGET}-${DATE}.bin"
+            cp ".pio/build/$TARGET/flash-kit.json" ".pio/release/${PROJECT_NAME}-${TARGET}-${DATE}-flash-kit.json"
           done
           if ! gh release view "$TAG" >/dev/null 2>&1; then
             gh release create "$TAG" --target "$GITHUB_SHA" --title "MiaoShell ${DATE} (${GITHUB_SHA:0:7})" --generate-notes
           fi
-          gh release upload "$TAG" .pio/release/*.bin --clobber
+          gh release upload "$TAG" .pio/release/*.bin .pio/release/*-flash-kit.json --clobber
