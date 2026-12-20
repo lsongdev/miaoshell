@@ -54,10 +54,11 @@ footer { justify-content: space-between; padding-block: 1.25rem 1.75rem; }
   .flash-guide { border-left: 0; border-top: 1px solid var(--line); }
 }
 
-.flash-main .erase-choice {
+.flash-main .flash-choice {
   display: flex;
   align-items: center;
   gap: .55rem;
   margin-top: .75rem;
 }
-.flash-main .erase-choice input { margin: 0; accent-color: currentColor; }
+.flash-main .flash-choice input { margin: 0; accent-color: currentColor; }
+.flash-main .erase-choice, #erase-help { margin-inline-start: 1.45rem; }

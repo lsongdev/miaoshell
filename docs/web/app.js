@@ -149,13 +149,14 @@ function App() {
           ${Object.entries(boards).map(([key, value]) => html`<option key=${key} value=${key}>${value.name} · ${value.chip}</option>`)}
         </select>
         ${available && html`
-          <label for="mode">刷机方式</label>
-          <select id="mode" class="select" value=${mode} disabled=${busy} onChange=${event => { setMode(event.currentTarget.value); setErase(false); setStatus({ kind: 'idle' }); }}>
-            <option value="upgrade">仅升级应用（保留分区和启动数据）</option>
-            <option value="install" disabled=${!asset?.install}>完整安装（写入引导和分区）</option>
-          </select>
+          <label class="flash-choice">
+            <input id="full-install" type="checkbox" checked=${mode === 'install'} disabled=${busy || !asset?.install}
+              onChange=${event => { setMode(event.currentTarget.checked ? 'install' : 'upgrade'); setErase(false); setStatus({ kind: 'idle' }); }} aria-describedby="full-install-help" />
+            完整安装
+          </label>
+          <p id="full-install-help" class="hint">不勾选时只升级应用；勾选后也会写入引导程序、分区表和启动数据。</p>
           ${mode === 'install' && canErase && html`
-            <label class="erase-choice">
+            <label class="flash-choice erase-choice">
               <input type="checkbox" checked=${erase} disabled=${busy} onChange=${event => setErase(event.currentTarget.checked)} aria-describedby="erase-help" />
               抹掉闪存后再安装
             </label>
